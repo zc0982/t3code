@@ -22345,5 +22345,22 @@
   "9ed416604a3e6a5f": "L’historique de la conversation est conservé. Les fichiers restent dans leur dossier actuel.",
   "6837963e9a802a65": "Dossier actuel",
   "cf13d3cec58613fb": "Aucun projet",
-  "dbdefddd97dbdbac": "Déplacer le fil"
+  "dbdefddd97dbdbac": "Déplacer le fil",
+  "f6cac15630c7c574": [
+    "Se connecter à Antigravity sur ",
+    ["environment"],
+    " en tant que ",
+    ["account"],
+    " ? Cela remplace la connexion actuelle et arrête les fils en cours qui l’utilisent."
+  ],
+  "b29045a7311ee754": "Impossible d’importer le compte. Réessayez.",
+  "836d623a95f26a71": "Ce fichier ne contient aucun compte Antigravity. Choisissez un fichier avec une liste de comptes.",
+  "bcbdb7dcef3b328a": "Exporter cette connexion Antigravity ? Toute personne disposant du fichier peut utiliser ce compte Google dans Antigravity. Gardez-le privé.",
+  "2122232701009fb2": "Impossible d’exporter le compte. Réessayez.",
+  "81e2aefff3c50ce5": "Fichier de compte",
+  "2885abeb6920ad82": "Connectez-vous avec un fichier de compte exporté, ou exportez cette connexion pour l’utiliser ailleurs.",
+  "12815939d8dc4580": "Compte à importer",
+  "e30b840393c5dc4c": "Importer",
+  "b3dd865a998ef4bb": "Exporter",
+  "ec0073ceaef10398": "Importer le compte"
 }

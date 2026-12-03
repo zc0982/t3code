@@ -1,5 +1,6 @@
 import {
   ProviderSetupError,
+  type AntigravityAccount,
   type ProviderAuthState,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
@@ -25,6 +26,10 @@ import {
   parseAntigravityAuthorizationUrl,
   type AntigravityAuthorizationUrl,
 } from "./antigravityAuthSupport.ts";
+import {
+  decodeAntigravityStoredSignIn,
+  encodeAntigravityStoredSignIn,
+} from "./antigravityAccountFile.ts";
 import {
   forwardAntigravityCallback,
   validateAntigravityCallbackUrl,
@@ -113,6 +118,12 @@ export interface AntigravityAuthOptions<
   readonly onSignedOut: Effect.Effect<void>;
   readonly forwardCallback?: (callback: URL) => Effect.Effect<void, ProviderSetupError>;
   readonly usesBrowser?: boolean;
+  /** The profile's stored Google sign-in; undefined when the auth method has none to transfer. */
+  readonly signInFile?: {
+    readonly read: Effect.Effect<string | undefined, ProviderSetupError>;
+    /** Undefined removes the file. */
+    readonly write: (contents: string | undefined) => Effect.Effect<void, ProviderSetupError>;
+  };
   /** Undefined when the runtime signs in through ACP `authenticate` and T3's browser helper. */
   readonly codeLogin?: (input: {
     readonly onAuthorizationUrl: (url: string) => Effect.Effect<void, AcpErrors.AcpError>;
@@ -583,6 +594,90 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
       const flow = yield* lock.withPermits(1)(requireFlow(ownerSessionId, flowId, "cancel"));
       yield* stopFlow(flow, "cancelled", "Google sign-in was cancelled.");
       return flow.state;
+    }),
+    importAccount: Effect.fn("AntigravityAuth.importAccount")(function* (
+      account: AntigravityAccount,
+      stopSessions: Effect.Effect<void, ProviderSetupError>,
+    ) {
+      const file = options.signInFile;
+      if (!file) {
+        return yield* setupError("import", "Account import requires Google account sign-in.");
+      }
+      const task = Effect.uninterruptibleMask((restore) =>
+        Effect.gen(function* () {
+          yield* lock.withPermits(1)(
+            Effect.gen(function* () {
+              if (operation !== "idle") {
+                return yield* setupError("import", "Antigravity setup is already in progress.");
+              }
+              operation = "auth";
+            }),
+          );
+          const result = yield* restore(
+            Effect.gen(function* () {
+              yield* stopSessions.pipe(Effect.ensuring(stopOwnedProcesses));
+              const previous = yield* file.read;
+              yield* file.write(encodeAntigravityStoredSignIn(account));
+              yield* Effect.gen(function* () {
+                const runtime = yield* options.makeRuntime({});
+                yield* runtime.initialize();
+                const started = yield* runtime.start();
+                yield* options.onAuthenticated(started, runtime);
+              }).pipe(
+                Effect.scoped,
+                Effect.timeoutOrElse({
+                  duration: AUTH_TIMEOUT_MS,
+                  orElse: () => Effect.fail(setupError("import", NOT_RESPONDING_MESSAGE)),
+                }),
+                // A rejected account must not replace a sign-in that worked.
+                Effect.onError(() => file.write(previous).pipe(Effect.ignore)),
+              );
+            }),
+          ).pipe(Effect.exit);
+          const failure = Exit.isFailure(result)
+            ? Option.getOrUndefined(Cause.findErrorOption(result.cause))
+            : undefined;
+          const error =
+            failure !== undefined && isSetupError(failure)
+              ? failure
+              : setupError(
+                  "import",
+                  "Antigravity could not sign in with this account. Its refresh token may be expired or revoked.",
+                );
+          yield* lock.withPermits(1)(
+            Effect.gen(function* () {
+              operation = "idle";
+              yield* SubscriptionRef.set(snapshot, {
+                ownerSessionId: null,
+                state: {
+                  ...emptyState,
+                  phase: Exit.isSuccess(result) ? "succeeded" : "failed",
+                  message: Exit.isSuccess(result) ? "Imported Google account." : error.detail,
+                },
+              });
+            }),
+          );
+          if (Exit.isFailure(result)) return yield* error;
+          return yield* currentState("");
+        }),
+      );
+      const worker = yield* task.pipe(Effect.forkIn(instanceScope));
+      return yield* Fiber.await(worker).pipe(Effect.flatten);
+    }),
+    exportAccount: Effect.gen(function* () {
+      const file = options.signInFile;
+      if (!file) {
+        return yield* setupError("export", "Account export requires Google account sign-in.");
+      }
+      const contents = yield* file.read;
+      const account = contents === undefined ? undefined : decodeAntigravityStoredSignIn(contents);
+      if (!account) {
+        return yield* setupError(
+          "export",
+          "This Antigravity provider has no Google account sign-in to export.",
+        );
+      }
+      return account;
     }),
     logout: Effect.fn("AntigravityAuth.logout")(function* (stopSessions) {
       const task = Effect.uninterruptibleMask((restore) =>

@@ -22250,5 +22250,22 @@
   "9ed416604a3e6a5f": "O histórico da conversa é mantido. Os arquivos ficam na pasta atual.",
   "6837963e9a802a65": "Pasta atual",
   "cf13d3cec58613fb": "Nenhum projeto",
-  "dbdefddd97dbdbac": "Mover thread"
+  "dbdefddd97dbdbac": "Mover thread",
+  "f6cac15630c7c574": [
+    "Entrar no Antigravity em ",
+    ["environment"],
+    " como ",
+    ["account"],
+    "? Isso substitui o login atual e interrompe as threads em execução que o usam."
+  ],
+  "b29045a7311ee754": "Não foi possível importar a conta. Tente novamente.",
+  "836d623a95f26a71": "Este arquivo não tem nenhuma conta do Antigravity. Escolha um arquivo com uma lista de contas.",
+  "bcbdb7dcef3b328a": "Exportar este login do Antigravity? Qualquer pessoa com o arquivo pode usar esta conta do Google no Antigravity. Mantenha-o privado.",
+  "2122232701009fb2": "Não foi possível exportar a conta. Tente novamente.",
+  "81e2aefff3c50ce5": "Arquivo de conta",
+  "2885abeb6920ad82": "Entre com um arquivo de conta exportado ou exporte este login para usá-lo em outro lugar.",
+  "12815939d8dc4580": "Conta a importar",
+  "e30b840393c5dc4c": "Importar",
+  "b3dd865a998ef4bb": "Exportar",
+  "ec0073ceaef10398": "Importar conta"
 }

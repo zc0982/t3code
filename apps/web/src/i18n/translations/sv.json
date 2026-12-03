@@ -22100,5 +22100,22 @@
   "9ed416604a3e6a5f": "Konversationen följer med tråden. Filerna ligger kvar i den nuvarande mappen.",
   "6837963e9a802a65": "Nuvarande mapp",
   "cf13d3cec58613fb": "Inget projekt",
-  "dbdefddd97dbdbac": "Flytta tråd"
+  "dbdefddd97dbdbac": "Flytta tråd",
+  "f6cac15630c7c574": [
+    "Logga in i Antigravity på ",
+    ["environment"],
+    " som ",
+    ["account"],
+    "? Det ersätter den nuvarande inloggningen och stoppar pågående trådar som använder den."
+  ],
+  "b29045a7311ee754": "Det gick inte att importera kontot. Försök igen.",
+  "836d623a95f26a71": "Filen innehåller inget Antigravity-konto. Välj en fil med en kontolista.",
+  "bcbdb7dcef3b328a": "Exportera den här Antigravity-inloggningen? Alla som har filen kan använda det här Google-kontot i Antigravity. Håll den privat.",
+  "2122232701009fb2": "Det gick inte att exportera kontot. Försök igen.",
+  "81e2aefff3c50ce5": "Kontofil",
+  "2885abeb6920ad82": "Logga in med en exporterad kontofil, eller exportera den här inloggningen för att använda den någon annanstans.",
+  "12815939d8dc4580": "Konto att importera",
+  "e30b840393c5dc4c": "Importera",
+  "b3dd865a998ef4bb": "Exportera",
+  "ec0073ceaef10398": "Importera konto"
 }

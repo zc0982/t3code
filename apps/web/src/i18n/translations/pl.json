@@ -23844,5 +23844,22 @@
   "9ed416604a3e6a5f": "Historia rozmowy zostanie w wątku. Pliki pozostaną w bieżącym folderze.",
   "6837963e9a802a65": "Bieżący folder",
   "cf13d3cec58613fb": "Brak projektu",
-  "dbdefddd97dbdbac": "Przenieś wątek"
+  "dbdefddd97dbdbac": "Przenieś wątek",
+  "f6cac15630c7c574": [
+    "Zalogować się do Antigravity na ",
+    ["environment"],
+    " jako ",
+    ["account"],
+    "? Zastąpi to obecne logowanie i zatrzyma działające wątki, które z niego korzystają."
+  ],
+  "b29045a7311ee754": "Nie udało się zaimportować konta. Spróbuj ponownie.",
+  "836d623a95f26a71": "Ten plik nie zawiera konta Antigravity. Wybierz plik z listą kont.",
+  "bcbdb7dcef3b328a": "Wyeksportować to logowanie Antigravity? Każdy, kto ma ten plik, może używać tego konta Google w Antigravity. Nie udostępniaj go.",
+  "2122232701009fb2": "Nie udało się wyeksportować konta. Spróbuj ponownie.",
+  "81e2aefff3c50ce5": "Plik konta",
+  "2885abeb6920ad82": "Zaloguj się z wyeksportowanego pliku konta albo wyeksportuj to logowanie, aby użyć go gdzie indziej.",
+  "12815939d8dc4580": "Konto do zaimportowania",
+  "e30b840393c5dc4c": "Importuj",
+  "b3dd865a998ef4bb": "Eksportuj",
+  "ec0073ceaef10398": "Importuj konto"
 }

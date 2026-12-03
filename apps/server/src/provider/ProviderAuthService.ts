@@ -1,5 +1,6 @@
 import {
   ProviderSetupError,
+  type AntigravityAccount,
   type ChatGptReconnectProfile,
   type ChatGptTransferredProfile,
   type ProviderAuthRespondInput,
@@ -35,6 +36,12 @@ export class ProviderAuthService extends Context.Service<
     readonly importProfile: (
       input: ProviderAuthTarget & { profile: ChatGptTransferredProfile },
     ) => Effect.Effect<ProviderAuthState, ProviderSetupError>;
+    readonly importAccount: (
+      input: ProviderAuthTarget & { account: AntigravityAccount },
+    ) => Effect.Effect<ProviderAuthState, ProviderSetupError>;
+    readonly exportAccount: (
+      input: ProviderAuthTarget,
+    ) => Effect.Effect<AntigravityAccount, ProviderSetupError>;
     readonly start: (
       input: ProviderAuthStartInput,
       ownerSessionId: string,
@@ -230,6 +237,34 @@ export const makeProviderAuthService = Effect.gen(function* () {
           );
         }),
       );
+    }),
+    importAccount: Effect.fn("ProviderAuthService.importAccount")(function (input) {
+      return credentialChanges.withPermit(
+        Effect.gen(function* () {
+          const auth = yield* getController(input.instanceId, "import");
+          yield* checkSharedBinding(input.instanceId, "start", auth);
+          if (!auth.importAccount)
+            return yield* new ProviderSetupError({
+              instanceId: input.instanceId,
+              operation: "import",
+              detail: "This provider does not support account import.",
+            });
+          return yield* auth.importAccount(
+            input.account,
+            stopSessions(input.instanceId, auth.credentialBinding),
+          );
+        }),
+      );
+    }),
+    exportAccount: Effect.fn("ProviderAuthService.exportAccount")(function* (input) {
+      const auth = yield* getController(input.instanceId, "export");
+      if (!auth.exportAccount)
+        return yield* new ProviderSetupError({
+          instanceId: input.instanceId,
+          operation: "export",
+          detail: "This provider does not support account export.",
+        });
+      return yield* auth.exportAccount;
     }),
     start: Effect.fn("ProviderAuthService.start")(function* (input, ownerSessionId) {
       return yield* credentialChanges.withPermit(

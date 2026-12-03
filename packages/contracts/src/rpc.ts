@@ -42,6 +42,8 @@ import {
   ChatGptImportProfileInput,
   ChatGptHandoffInput,
   ChatGptHandoffState,
+  AntigravityAccount,
+  AntigravityImportAccountInput,
 } from "./providerSetup.ts";
 import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
@@ -547,6 +549,8 @@ export const WS_METHODS = {
   chatGptReconnectProfile: "provider.chatgpt.reconnect-profile",
   chatGptImportProfile: "provider.chatgpt.import-profile",
   chatGptHandoffSubscribe: "provider.chatgpt.handoff.subscribe",
+  antigravityImportAccount: "provider.antigravity.import-account",
+  antigravityExportAccount: "provider.antigravity.export-account",
   providerAuthRespond: "provider.auth.respond",
   providerAuthCancel: "provider.auth.cancel",
   providerAuthRemoveMethod: "provider.auth.removeMethod",
@@ -890,6 +894,16 @@ const WsChatGptReconnectProfileRpc = Rpc.make(WS_METHODS.chatGptReconnectProfile
 const WsChatGptImportProfileRpc = Rpc.make(WS_METHODS.chatGptImportProfile, {
   payload: ChatGptImportProfileInput,
   success: ProviderAuthState,
+  error: ProviderSetupRpcError,
+});
+const WsAntigravityImportAccountRpc = Rpc.make(WS_METHODS.antigravityImportAccount, {
+  payload: AntigravityImportAccountInput,
+  success: ProviderAuthState,
+  error: ProviderSetupRpcError,
+});
+const WsAntigravityExportAccountRpc = Rpc.make(WS_METHODS.antigravityExportAccount, {
+  payload: ProviderSetupInput,
+  success: AntigravityAccount,
   error: ProviderSetupRpcError,
 });
 const WsChatGptHandoffSubscribeRpc = Rpc.make(WS_METHODS.chatGptHandoffSubscribe, {
@@ -2631,6 +2645,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsChatGptReconnectProfileRpc,
   WsChatGptImportProfileRpc,
   WsChatGptHandoffSubscribeRpc,
+  WsAntigravityImportAccountRpc,
+  WsAntigravityExportAccountRpc,
   WsProviderAuthRespondRpc,
   WsProviderAuthCancelRpc,
   WsProviderAuthRemoveMethodRpc,
