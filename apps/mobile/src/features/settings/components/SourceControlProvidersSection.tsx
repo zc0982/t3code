@@ -187,11 +187,13 @@ export function SourceControlTokenForm(props: {
   const gt = useGT();
   const { definition, credentials } = props;
   const { environmentId } = props.environment;
-  // Translates the GitHub definition's English `tokenAccess`, as the web settings do.
+  // Translates the GitHub and CNB definitions' English `tokenAccess`, as the web settings do.
   const tokenAccess =
     definition.kind === "github"
       ? gt`read and write access to pull requests and contents`
-      : credentials.tokenAccess;
+      : definition.kind === "cnb"
+        ? gt`read and write access to repositories, pull requests, issues, and builds`
+        : credentials.tokenAccess;
   const { tokens } = readHostCredentialSettings(
     props.environment.serverConfig.settings,
     definition.kind,

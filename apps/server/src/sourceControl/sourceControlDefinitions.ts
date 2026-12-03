@@ -1,5 +1,6 @@
 import * as AzureDevOpsDriver from "@t3tools/source-control-azure-devops/server/driver";
 import * as BitbucketDriver from "@t3tools/source-control-bitbucket/server/driver";
+import * as CnbDriver from "@t3tools/source-control-cnb/server/driver";
 import * as CursorOriginDriver from "@t3tools/source-control-cursor-origin/server/driver";
 import { builtInSourceControlDefinitions } from "@t3tools/source-control-definitions/registry";
 import * as ForgejoDriver from "@t3tools/source-control-forgejo/server/driver";
@@ -16,6 +17,7 @@ export const BUILT_IN_SOURCE_CONTROL_DRIVER_LIST = [
   GitHubDriver.driver,
   CursorOriginDriver.driver,
   GitLabDriver.driver,
+  CnbDriver.driver,
   GitCafeDriver.driver,
   TanStackSourceDriver.driver,
   ForgejoDriver.driver,

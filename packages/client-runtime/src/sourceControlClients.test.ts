@@ -72,6 +72,20 @@ describe("sourceControlClients.parseChangeRequestUrl", () => {
     expect(kindOf("https://github.com/acme/web/pull/42")).toBe("github");
   });
 
+  it("reads a CNB pull request including nested groups, without colliding with GitLab", () => {
+    const url = "https://cnb.cool/Group/Sub/Repo/-/pulls/42/files";
+    expect(parse(url)).toEqual({
+      host: "cnb.cool",
+      repository: "group/sub/repo",
+      number: 42,
+    });
+    expect(kindOf(url)).toBe("cnb");
+    expect(sourceControlClients.parseChangeRequestUrl(url)?.link.repositoryUrl).toBe(
+      "https://cnb.cool/Group/Sub/Repo",
+    );
+    expect(kindOf("https://gitlab.com/group/sub/repo/-/merge_requests/42")).toBe("gitlab");
+  });
+
   it("reads Forgejo URLs even when the hostname contains github", () => {
     expect(parse("https://github.internal/team/repo/pulls/7")).toEqual({
       host: "github.internal",
@@ -296,6 +310,8 @@ describe("sourceControlClients.recognizeRemote", () => {
     expect(kindOfRemote("https://bitbucket.visualstudio.com/p/_git/r")).toBe("azure-devops");
     expect(kindOfRemote("git@git.cafe:pingdotgg/t3code.git")).toBe("gitcafe");
     expect(kindOfRemote("https://origin.cursor.com/acme/web.git")).toBe("cursor-origin");
+    expect(kindOfRemote("https://cnb.cool/team/sub/repo.git")).toBe("cnb");
+    expect(kindOfRemote("git@cnb.cool:team/sub/repo.git")).toBe("cnb");
     expect(kindOfRemote("https://source.tanstack.com/@TanStack/router.git")).toBe(
       "tanstack-source",
     );
@@ -433,6 +449,7 @@ describe("sourceControlClients.findByPublicDomain", () => {
     expect(kindOf("GitLab.com")).toBe("gitlab");
     expect(kindOf("codeberg.org")).toBe("forgejo");
     expect(kindOf("git.cafe")).toBe("gitcafe");
+    expect(kindOf("cnb.cool")).toBe("cnb");
     expect(kindOf("notgithub.com")).toBeUndefined();
     expect(kindOf("github.com.example")).toBeUndefined();
   });

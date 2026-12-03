@@ -34,6 +34,7 @@ it.each([
     "7",
   ],
   ["https://gitlab.com/acme/web/-/issues/incident/12", "gitlab", "gitlab.com", "acme/web", "12"],
+  ["https://cnb.cool/group/sub/repo/-/issues/15", "cnb", "cnb.cool", "group/sub/repo", "15"],
   ["https://codeberg.org/acme/web/issues/3", "forgejo", "codeberg.org", "acme/web", "3"],
   [
     "https://dev.azure.com/acme/Web%20App/_workitems/edit/9",
@@ -75,6 +76,8 @@ it.each([
   ["gh pr close https://github.com/o/r/pull/19 && gh pr merge 20", [19, 20]],
   ["glab mr merge https://gitlab.com/o/r/-/merge_requests/7", [7]],
   ["sleep 30; cafe pr merge 26271", [26271]],
+  ["cnb pulls merge-pull 19", [19]],
+  ["cnb pulls patch-pull 19 --state closed", [19]],
   ["az repos pr update --id 19 --status completed", [19]],
   ["az repos pr update --id=19 --status=abandoned", [19]],
   ['az repos pr update --id="19" --title "20" --status completed', [19]],

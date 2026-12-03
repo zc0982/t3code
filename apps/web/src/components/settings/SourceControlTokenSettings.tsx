@@ -36,11 +36,13 @@ export function SourceControlTokenSettings({
   readonly onSaved: () => void;
 }) {
   const gt = useGT();
-  // Translates the GitHub definition's English `tokenAccess`.
+  // Translates the GitHub and CNB definitions' English `tokenAccess`.
   const tokenAccess =
     definition.kind === "github"
       ? gt`read and write access to pull requests and contents`
-      : credentials.tokenAccess;
+      : definition.kind === "cnb"
+        ? gt`read and write access to repositories, pull requests, issues, and builds`
+        : credentials.tokenAccess;
   const { tokens } = useEnvironmentSettings(environmentId, (settings) =>
     readHostCredentialSettings(settings, definition.kind),
   );
