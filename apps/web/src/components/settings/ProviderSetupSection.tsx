@@ -23,6 +23,7 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { SettingsRow } from "./settingsLayout";
+import { AntigravityAccountTransfer } from "./AntigravityAccountTransfer";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -102,6 +103,7 @@ function ProviderSetupActions({
   provider,
   enabled,
   binaryPath,
+  authMethod,
 }: Pick<
   ProviderSetupSectionProps,
   "environmentId" | "environmentLabel" | "instanceId" | "enabled" | "binaryPath"
@@ -326,6 +328,14 @@ function ProviderSetupActions({
         provider={provider}
         readOnly={false}
       />
+      {authMethod === "oauth-personal" ? (
+        <AntigravityAccountTransfer
+          environmentId={environmentId}
+          environmentLabel={environmentLabel}
+          instanceId={instanceId}
+          provider={provider}
+        />
+      ) : null}
 
       {error || queryError ? (
         <div className="grid gap-2 px-3 py-3 sm:px-4">

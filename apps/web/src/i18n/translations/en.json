@@ -21946,5 +21946,22 @@
   "9ed416604a3e6a5f": "The conversation stays with the thread. Files stay in their current folder.",
   "6837963e9a802a65": "Current folder",
   "cf13d3cec58613fb": "No project",
-  "dbdefddd97dbdbac": "Move thread"
+  "dbdefddd97dbdbac": "Move thread",
+  "f6cac15630c7c574": [
+    "Sign in to Antigravity on ",
+    ["environment"],
+    " as ",
+    ["account"],
+    "? This replaces the current sign-in and stops running threads that use it."
+  ],
+  "b29045a7311ee754": "Could not import the account. Try again.",
+  "836d623a95f26a71": "This file has no Antigravity account. Choose a file with an accounts list.",
+  "bcbdb7dcef3b328a": "Export this Antigravity sign-in? Anyone with the file can use this Google account in Antigravity. Keep it private.",
+  "2122232701009fb2": "Could not export the account. Try again.",
+  "81e2aefff3c50ce5": "Account file",
+  "2885abeb6920ad82": "Sign in from an exported account file, or export this sign-in to use it elsewhere.",
+  "12815939d8dc4580": "Account to import",
+  "e30b840393c5dc4c": "Import",
+  "b3dd865a998ef4bb": "Export",
+  "ec0073ceaef10398": "Import account"
 }

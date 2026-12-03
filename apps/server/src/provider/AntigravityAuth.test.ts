@@ -14,6 +14,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as AcpErrors from "effect-acp/errors";
 import type * as AcpSchema from "effect-acp/compat";
 
+import { decodeAntigravityStoredSignIn } from "./antigravityAccountFile.ts";
 import {
   makeAntigravityAuth,
   type AntigravityAuth,
@@ -48,6 +49,20 @@ const started: AcpSessionRuntime.AcpSessionRuntimeStartResult = {
   modelConfigId: "model",
 };
 
+const importedAccount = { email: "imported@example.com", refreshToken: "imported-refresh-token" };
+// Shaped like the file agy writes after it refreshes a sign-in.
+const previousSignIn = JSON.stringify({
+  token: {
+    access_token: "previous-access-token",
+    token_type: "Bearer",
+    refresh_token: "previous-refresh-token",
+    expiry: "2026-12-03T09:56:01.830823+08:00",
+    expires_in: 3599,
+  },
+  auth_method: "consumer",
+  id_token_email: "previous@example.com",
+});
+
 const phase = (auth: AntigravityAuth, value: ProviderAuthState["phase"], sessionId = owner) =>
   auth.controller.subscribe(sessionId).pipe(
     Stream.filter((state) => state.phase === value),
@@ -63,8 +78,11 @@ const makeHarness = Effect.fn("makeAuthTestHarness")(function* (
     readonly beforeInitialize?: Effect.Effect<void>;
     readonly forwardCallback?: Effect.Effect<void, ProviderSetupError>;
     readonly codeLogin?: boolean;
+    /** Present when the auth method stores a Google sign-in; `stored` is its initial contents. */
+    readonly signInFile?: { readonly stored: string | undefined };
   } = {},
 ) {
+  let storedSignIn = options.signInFile?.stored;
   const loginCodes: string[] = [];
   const loginCode = yield* Deferred.make<void>();
   const authenticated = yield* Deferred.make<void, AcpErrors.AcpError>();
@@ -137,6 +155,18 @@ const makeHarness = Effect.fn("makeAuthTestHarness")(function* (
       Effect.sync(() => {
         forwarded += 1;
       }),
+    ...(options.signInFile
+      ? {
+          signInFile: {
+            read: Effect.sync(() => storedSignIn),
+            write: (contents: string | undefined) =>
+              Effect.sync(() => {
+                events.push(contents === undefined ? "sign-in-remove" : "sign-in-write");
+                storedSignIn = contents;
+              }),
+          },
+        }
+      : {}),
     codeLogin: ({ onAuthorizationUrl }) =>
       Effect.gen(function* () {
         if (!options.codeLogin) return undefined;
@@ -161,6 +191,7 @@ const makeHarness = Effect.fn("makeAuthTestHarness")(function* (
     authenticateCalled,
     events,
     catalog: () => catalog,
+    storedSignIn: () => storedSignIn,
     forwarded: () => forwarded,
     loginCodes,
     receiveAuthorizationUrl: (url: string) =>
@@ -670,6 +701,111 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
       assert.equal(result.phase, "idle");
       assert.deepEqual(harness.catalog(), []);
       assert.include(harness.events, "logout");
+    }),
+  );
+
+  it.effect("imports an account after stopping sessions, then verifies it in a fresh process", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ signInFile: { stored: previousSignIn } });
+      yield* Deferred.succeed(harness.authenticated, undefined);
+      yield* Deferred.succeed(harness.discovered, undefined);
+      const stopSessions = Effect.sync(() => harness.events.push("sessions-stop"));
+
+      const result = yield* harness.auth.controller.importAccount!(importedAccount, stopSessions);
+
+      assert.equal(result.phase, "succeeded");
+      assert.deepEqual(decodeAntigravityStoredSignIn(harness.storedSignIn()!), importedAccount);
+      assert.deepEqual(harness.events, [
+        "sessions-stop",
+        "sign-in-write",
+        "process-open",
+        "initialize",
+        "authenticate",
+        "session-new",
+        "catalog-published",
+        "process-close",
+      ]);
+      assert.deepEqual(harness.catalog(), ["gemini-test"]);
+    }),
+  );
+
+  it.effect("keeps the previous sign-in when the imported account is rejected", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ signInFile: { stored: previousSignIn } });
+      yield* Deferred.fail(
+        harness.authenticated,
+        new AcpErrors.AcpRequestError({
+          code: -32000,
+          errorMessage: "Authentication required",
+          method: "session/new",
+        }),
+      );
+
+      const result = yield* harness.auth.controller.importAccount!(
+        importedAccount,
+        Effect.void,
+      ).pipe(Effect.flip);
+
+      assert.include(result.detail, "refresh token may be expired or revoked");
+      assert.equal(harness.storedSignIn(), previousSignIn);
+      assert.deepEqual(harness.catalog(), ["previous-account-model"]);
+      const state = yield* phase(harness.auth, "failed");
+      assert.equal(state.message, result.detail);
+      // The next import or sign-in is admitted.
+      yield* harness.auth.withProcess(Effect.void, Effect.void).pipe(Effect.scoped);
+    }),
+  );
+
+  it.effect("removes a rejected first import instead of leaving an unusable sign-in", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ signInFile: { stored: undefined } });
+      yield* Deferred.fail(
+        harness.authenticated,
+        new AcpErrors.AcpRequestError({
+          code: -32000,
+          errorMessage: "Authentication required",
+          method: "session/new",
+        }),
+      );
+
+      yield* harness.auth.controller.importAccount!(importedAccount, Effect.void).pipe(Effect.flip);
+
+      assert.isUndefined(harness.storedSignIn());
+      assert.includeMembers(harness.events, ["sign-in-write", "sign-in-remove"]);
+    }),
+  );
+
+  it.effect("exports the stored Google sign-in, including one the runtime refreshed", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ signInFile: { stored: previousSignIn } });
+      assert.deepEqual(yield* harness.auth.controller.exportAccount!, {
+        email: "previous@example.com",
+        refreshToken: "previous-refresh-token",
+      });
+
+      for (const stored of [
+        undefined,
+        "not json",
+        JSON.stringify({ token: { refresh_token: "enterprise-token" }, auth_method: "enterprise" }),
+      ]) {
+        const other = yield* makeHarness({ signInFile: { stored } });
+        const failure = yield* other.auth.controller.exportAccount!.pipe(Effect.flip);
+        assert.include(failure.detail, "no Google account sign-in");
+      }
+    }),
+  );
+
+  it.effect("refuses import and export without Google account sign-in", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness();
+      const imported = yield* harness.auth.controller.importAccount!(
+        importedAccount,
+        Effect.void,
+      ).pipe(Effect.flip);
+      const exported = yield* harness.auth.controller.exportAccount!.pipe(Effect.flip);
+      assert.include(imported.detail, "requires Google account sign-in");
+      assert.include(exported.detail, "requires Google account sign-in");
+      assert.deepEqual(harness.events, []);
     }),
   );
 

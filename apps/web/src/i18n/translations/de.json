@@ -22304,5 +22304,22 @@
   "9ed416604a3e6a5f": "Der Gesprächsverlauf bleibt im Thread. Die Dateien bleiben in ihrem aktuellen Ordner.",
   "6837963e9a802a65": "Aktueller Ordner",
   "cf13d3cec58613fb": "Kein Projekt",
-  "dbdefddd97dbdbac": "Thread verschieben"
+  "dbdefddd97dbdbac": "Thread verschieben",
+  "f6cac15630c7c574": [
+    "Auf ",
+    ["environment"],
+    " als ",
+    ["account"],
+    " bei Antigravity anmelden? Dadurch wird die aktuelle Anmeldung ersetzt und laufende Threads mit dieser Anmeldung werden beendet."
+  ],
+  "b29045a7311ee754": "Das Konto konnte nicht importiert werden. Versuche es erneut.",
+  "836d623a95f26a71": "Diese Datei enthält kein Antigravity-Konto. Wähle eine Datei mit einer Kontenliste.",
+  "bcbdb7dcef3b328a": "Diese Antigravity-Anmeldung exportieren? Wer die Datei hat, kann dieses Google-Konto in Antigravity verwenden. Halte sie geheim.",
+  "2122232701009fb2": "Das Konto konnte nicht exportiert werden. Versuche es erneut.",
+  "81e2aefff3c50ce5": "Kontodatei",
+  "2885abeb6920ad82": "Melde dich mit einer exportierten Kontodatei an oder exportiere diese Anmeldung, um sie anderswo zu verwenden.",
+  "12815939d8dc4580": "Zu importierendes Konto",
+  "e30b840393c5dc4c": "Importieren",
+  "b3dd865a998ef4bb": "Exportieren",
+  "ec0073ceaef10398": "Konto importieren"
 }

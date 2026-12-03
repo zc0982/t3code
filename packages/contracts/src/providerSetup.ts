@@ -246,3 +246,15 @@ export const ChatGptHandoffState = Schema.Union([
   Schema.Struct({ phase: Schema.Literal("finished"), profile: ChatGptTransferredProfile }),
 ]);
 export type ChatGptHandoffState = typeof ChatGptHandoffState.Type;
+
+/** A Google account an Antigravity instance signs in with; the refresh token is the credential. */
+export const AntigravityAccount = Schema.Struct({
+  email: Schema.String.check(Schema.isMaxLength(320)),
+  refreshToken: Schema.NonEmptyString.check(Schema.isMaxLength(16_384)),
+});
+export type AntigravityAccount = typeof AntigravityAccount.Type;
+export const AntigravityImportAccountInput = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  account: AntigravityAccount,
+});
+export type AntigravityImportAccountInput = typeof AntigravityImportAccountInput.Type;

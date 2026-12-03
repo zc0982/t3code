@@ -22236,5 +22236,22 @@
   "9ed416604a3e6a5f": "La conversación sigue en el hilo. Los archivos se quedan en su carpeta actual.",
   "6837963e9a802a65": "Carpeta actual",
   "cf13d3cec58613fb": "Sin proyecto",
-  "dbdefddd97dbdbac": "Mover hilo"
+  "dbdefddd97dbdbac": "Mover hilo",
+  "f6cac15630c7c574": [
+    "¿Iniciar sesión en Antigravity en ",
+    ["environment"],
+    " como ",
+    ["account"],
+    "? Esto reemplaza el inicio de sesión actual y detiene los hilos en curso que lo usan."
+  ],
+  "b29045a7311ee754": "No se pudo importar la cuenta. Inténtalo de nuevo.",
+  "836d623a95f26a71": "Este archivo no tiene ninguna cuenta de Antigravity. Elige un archivo con una lista de cuentas.",
+  "bcbdb7dcef3b328a": "¿Exportar este inicio de sesión de Antigravity? Cualquiera que tenga el archivo puede usar esta cuenta de Google en Antigravity. Mantenlo en privado.",
+  "2122232701009fb2": "No se pudo exportar la cuenta. Inténtalo de nuevo.",
+  "81e2aefff3c50ce5": "Archivo de cuenta",
+  "2885abeb6920ad82": "Inicia sesión con un archivo de cuenta exportado o exporta este inicio de sesión para usarlo en otro lugar.",
+  "12815939d8dc4580": "Cuenta que se importará",
+  "e30b840393c5dc4c": "Importar",
+  "b3dd865a998ef4bb": "Exportar",
+  "ec0073ceaef10398": "Importar cuenta"
 }

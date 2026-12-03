@@ -51,6 +51,7 @@ import {
   antigravityAuthConfigIssue,
   antigravityAuthLabel,
   antigravityAuthUsesBrowser,
+  ANTIGRAVITY_TOKEN_FILE,
   buildAntigravityAcpSpawnInput,
   isAntigravitySignInRequiredError,
   prepareAntigravityProfile,
@@ -665,6 +666,30 @@ export const AntigravityDriver: ProviderDriver<
       yield* runtime.drainEvents;
     }, Effect.scoped);
 
+    const acpDirectory = path.join(profileDirectory, "antigravity-acp");
+    const signInPath = path.join(acpDirectory, ANTIGRAVITY_TOKEN_FILE);
+    const signInFileError = (operation: string, detail: string) => (cause: unknown) =>
+      new ProviderSetupError({ instanceId, operation, detail, cause });
+    const signInFile = {
+      read: fileSystem.readFileString(signInPath).pipe(
+        Effect.catchReason("PlatformError", "NotFound", () => Effect.undefined),
+        Effect.mapError(signInFileError("export", "Could not read the Antigravity sign-in.")),
+      ),
+      write: (contents: string | undefined) =>
+        (contents === undefined
+          ? fileSystem.remove(signInPath, { force: true })
+          : fileSystem
+              .makeDirectory(acpDirectory, { recursive: true, mode: 0o700 })
+              .pipe(
+                Effect.andThen(writeFileStringAtomically({ filePath: signInPath, contents })),
+                Effect.provideService(FileSystem.FileSystem, fileSystem),
+                Effect.provideService(Path.Path, path),
+              )
+        ).pipe(
+          Effect.mapError(signInFileError("import", "Could not save the Antigravity sign-in.")),
+        ),
+    };
+
     const authFlow: AntigravityAuth = yield* makeAntigravityAuth({
       instanceId,
       makeRuntime: makeDisposableRuntime,
@@ -672,6 +697,7 @@ export const AntigravityDriver: ProviderDriver<
       onSignedOut: Effect.suspend(() => provider.onSignedOut),
       usesBrowser: antigravityAuthUsesBrowser(auth.authMethod),
       codeLogin,
+      ...(auth.authMethod === "oauth-personal" ? { signInFile } : {}),
     });
 
     // The probe must not spawn. The agent is a PyInstaller one-file bundle

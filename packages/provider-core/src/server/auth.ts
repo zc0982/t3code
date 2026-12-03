@@ -1,4 +1,5 @@
 import type {
+  AntigravityAccount,
   ChatGptReconnectProfile,
   ChatGptTransferredProfile,
   ProviderAuthRespondInput,
@@ -18,6 +19,11 @@ export interface ProviderAuthController {
     profile: ChatGptTransferredProfile,
     stopSessions: Effect.Effect<void, ProviderSetupError>,
   ) => Effect.Effect<ProviderAuthState, ProviderSetupError>;
+  readonly importAccount?: (
+    account: AntigravityAccount,
+    stopSessions: Effect.Effect<void, ProviderSetupError>,
+  ) => Effect.Effect<ProviderAuthState, ProviderSetupError>;
+  readonly exportAccount?: Effect.Effect<AntigravityAccount, ProviderSetupError>;
   readonly adoptCredentials?: (
     update: Effect.Effect<void, ProviderSetupError>,
     stopSessions: Effect.Effect<void, ProviderSetupError>,

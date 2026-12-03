@@ -466,6 +466,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           ]);
           expect(launch.profileDirectory).toBe(h.profileDirectory);
           expect(launch.forceFileStorage).toBe("1");
+          expect(launch.environment.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
           expect(launch.extendEnv).toBe(false);
         }
         for (const launch of h.launches) expect(launch.credentialKeys).toEqual([]);
@@ -1128,5 +1129,34 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         expect(levelOf(yield* h.instance.snapshot.getSnapshot, "gemini-test-low")).toBe("high");
         yield* h.assertClosed;
       }),
+  );
+  it.effect("exports the Google sign-in agy keeps in the profile, and none for other auth", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness();
+      const signInPath = h.path.join(
+        h.profileDirectory,
+        "antigravity-acp",
+        "antigravity-oauth-token",
+      );
+      yield* h.fs.makeDirectory(h.path.dirname(signInPath), { recursive: true });
+      yield* h.fs.writeFileString(
+        signInPath,
+        JSON.stringify({
+          token: { access_token: "agy-access-token", refresh_token: "agy-refresh-token" },
+          auth_method: "consumer",
+          id_token_email: "person@example.com",
+        }),
+      );
+      expect(yield* h.instance.auth!.exportAccount!).toEqual({
+        email: "person@example.com",
+        refreshToken: "agy-refresh-token",
+      });
+
+      const business = yield* makeHarness({
+        config: { authMethod: "oauth-business", gcpProject: "project", gcpLocation: "global" },
+      });
+      const failure = yield* business.instance.auth!.exportAccount!.pipe(Effect.flip);
+      expect(failure.detail).toContain("requires Google account sign-in");
+    }),
   );
 });

@@ -1652,6 +1652,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:chatgpt:import-profile",
       tag: WS_METHODS.chatGptImportProfile,
     }),
+    antigravityImportAccount: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:antigravity:import-account",
+      tag: WS_METHODS.antigravityImportAccount,
+    }),
+    antigravityExportAccount: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:antigravity:export-account",
+      tag: WS_METHODS.antigravityExportAccount,
+    }),
     chatGptHandoffState: createEnvironmentSubscriptionAtomFamily(runtime, {
       label: "environment-data:chatgpt:handoff",
       sensitiveInput: true,
