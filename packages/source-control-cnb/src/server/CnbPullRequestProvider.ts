@@ -454,7 +454,7 @@ export const make = Effect.gen(function* () {
       .request({
         host,
         operation,
-        path: `/${encodedRepo}/-/git/raw/${encodeURIComponent(ref)}/${encodePathSegments(filePath)}`,
+        path: `/${encodedRepo}/-/git/raw/${encodePathSegments(ref)}/${encodePathSegments(filePath)}`,
         accept: "*/*",
       })
       .pipe(
@@ -572,9 +572,46 @@ export const make = Effect.gen(function* () {
         }
       }
 
+      const batchRows =
+        items.length > 0
+          ? yield* read(
+              "listChangeRequests",
+              {
+                host,
+                path: `/${encodedRepo}/-/pull-in-batch?n=${items.map((item) => item.number).join(",")}`,
+              },
+              decodePullList,
+            ).pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<Json.CnbPullListItem>))
+          : [];
+      const reviewersByNumber = new Map<number, ReadonlyArray<string>>();
+      for (const row of batchRows) {
+        const number = Json.parseCnbNumber(row.number);
+        if (number === null) continue;
+        const logins = (row.reviewers ?? []).flatMap((user) => {
+          const actor = Json.toActor(user);
+          return actor === null ? [] : [actor.login];
+        });
+        reviewersByNumber.set(number, logins);
+      }
+
+      const enrichedItems = items.map((item) => {
+        const fromBatch = reviewersByNumber.get(item.number);
+        if (fromBatch !== undefined) {
+          return { ...item, reviewRequestLogins: fromBatch };
+        }
+        if (
+          input.involvement === "reviewing" &&
+          item.reviewRequestLogins.length === 0 &&
+          item.author?.login.toLowerCase() !== input.viewer.toLowerCase()
+        ) {
+          return { ...item, reviewRequestLogins: [input.viewer] };
+        }
+        return item;
+      });
+
       return {
-        items,
-        truncated,
+        items: enrichedItems,
+        truncated: continues || truncated,
         continues,
         ...(continues ? { resumeAfter: `p${nextResumePage}` } : {}),
       } satisfies ProviderChangeRequestPage;
@@ -918,6 +955,7 @@ export const make = Effect.gen(function* () {
       const encodedRepo = encodedRepoOf(input.repository);
       let oldRef: string | null = null;
       let newRef: string | null = null;
+      let newEncodedRepo = encodedRepo;
 
       if (input.commit) {
         const commit = yield* read(
@@ -935,16 +973,39 @@ export const make = Effect.gen(function* () {
         );
         oldRef = pull.base.sha?.trim() || Json.branchNameOf(pull.base.ref);
         newRef = pull.head.sha?.trim() || Json.branchNameOf(pull.head.ref);
+        const headRepoPath = pull.head.repo?.path?.trim();
+        if (headRepoPath) {
+          newEncodedRepo = encodedRepoOf(headRepoPath);
+        }
       }
+
+      const readNewContents = Effect.gen(function* () {
+        if (input.changeType === "deleted" || !newRef) return "";
+        const content = yield* readRawFileAtRef(
+          "getDiffFileContents",
+          host,
+          newEncodedRepo,
+          newRef,
+          input.newPath,
+        );
+        if (content === "" && newEncodedRepo !== encodedRepo) {
+          return yield* readRawFileAtRef(
+            "getDiffFileContents",
+            host,
+            encodedRepo,
+            newRef,
+            input.newPath,
+          );
+        }
+        return content;
+      });
 
       const [oldContents, newContents] = yield* Effect.all(
         [
           input.changeType === "new" || !oldRef
             ? Effect.succeed("")
             : readRawFileAtRef("getDiffFileContents", host, encodedRepo, oldRef, input.oldPath),
-          input.changeType === "deleted" || !newRef
-            ? Effect.succeed("")
-            : readRawFileAtRef("getDiffFileContents", host, encodedRepo, newRef, input.newPath),
+          readNewContents,
         ],
         { concurrency: 2 },
       );
@@ -1074,15 +1135,24 @@ export const make = Effect.gen(function* () {
           const mergeStyle = MERGE_STYLE_BY_METHOD[input.mergeMethod ?? "merge"];
           let commitTitle: string | undefined;
           let commitMessage: string | undefined;
-          if (input.removeAgentCreditsOnMerge === true && input.mergeMethod !== "rebase") {
+          if (
+            input.removeAgentCreditsOnMerge === true &&
+            input.mergeMethod !== "rebase" &&
+            input.mergeMethod !== "fast-forward"
+          ) {
             const pull = yield* read(
               "runAction",
               { host, path: `/${encodedRepo}/-/pulls/${input.number}` },
               decodePull,
             );
             commitTitle = `${pull.title.trim() || `#${input.number}`} (#${input.number})`;
-            const cleaned = removeAgentCredits(pull.body ?? "").trim();
-            if (cleaned) commitMessage = cleaned;
+            const rawBody = (pull.body ?? "").trim();
+            const cleaned = removeAgentCredits(rawBody).trim();
+            if (cleaned !== rawBody) {
+              commitMessage = cleaned;
+            } else if (cleaned.length > 0) {
+              commitMessage = cleaned;
+            }
           }
           const mergeResult = yield* read(
             "runAction",

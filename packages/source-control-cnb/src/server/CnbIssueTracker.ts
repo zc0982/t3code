@@ -207,6 +207,9 @@ export const make = Effect.gen(function* () {
       const states: ReadonlyArray<"open" | "closed"> =
         input.state === "all" ? ["open", "closed"] : [input.state];
       const resumed = input.cursor === undefined ? null : decodeIssueCursor(input.cursor);
+      if (input.cursor !== undefined && resumed === null) {
+        return yield* trackerError("listIssues", "failed", "Invalid CNB issues cursor.");
+      }
       const after = resumed?.after ?? null;
       const isBeforeCutoff = (row: { readonly timeMs: number; readonly number: number }) =>
         after === null || isNewerRow(after, row);
@@ -216,6 +219,9 @@ export const make = Effect.gen(function* () {
       const assigneesParam =
         explicitAssignee || (input.involvement === "assigned" ? input.viewer : undefined);
       const authorsParam = input.involvement === "authored" ? input.viewer : undefined;
+      const keywordParam =
+        input.query?.trim() ||
+        (input.involvement === "mentioned" && input.viewer.trim() ? `@${input.viewer.trim()}` : "");
 
       const reads = yield* Effect.forEach(
         states.filter((state) => resumed === null || resumed.pages[state] !== null),
@@ -239,7 +245,7 @@ export const make = Effect.gen(function* () {
               page: String(page),
               page_size: String(ISSUE_PAGE_SIZE),
             });
-            if (input.query?.trim()) query.set("keyword", input.query.trim());
+            if (keywordParam) query.set("keyword", keywordParam);
             if (input.labels && input.labels.length > 0) {
               query.set("labels", input.labels.join(","));
               query.set("labels_operator", "contains_all");
@@ -305,8 +311,10 @@ export const make = Effect.gen(function* () {
           if (!hasViewer) return false;
         }
         if (input.involvement === "mentioned") {
-          const text = `${entry.summary.title}\n${entry.raw.body ?? ""}`;
-          if (!mentionsUser(text, input.viewer)) return false;
+          if (entry.raw.body !== undefined && entry.raw.body !== null) {
+            const text = `${entry.summary.title}\n${entry.raw.body}`;
+            if (!mentionsUser(text, input.viewer)) return false;
+          }
         }
         return true;
       };
@@ -355,7 +363,7 @@ export const make = Effect.gen(function* () {
             "getIssue",
             {
               host,
-              path: `/${encodedScope}/-/issues/${number}/comments?sort=created&page=1&page_size=${COMMENTS_PAGE_SIZE}`,
+              path: `/${encodedScope}/-/issues/${number}/comments?sort=-created&page=1&page_size=${COMMENTS_PAGE_SIZE}`,
             },
             decodeIssueComments,
           ),
@@ -375,10 +383,12 @@ export const make = Effect.gen(function* () {
         { concurrency: 4 },
       );
 
-      const comments = rawComments.flatMap((comment): ReadonlyArray<IssueComment> => {
-        const parsed = Json.toIssueComment(comment, pageUrl);
-        return parsed === null ? [] : [parsed];
-      });
+      const comments = rawComments
+        .flatMap((comment): ReadonlyArray<IssueComment> => {
+          const parsed = Json.toIssueComment(comment, pageUrl);
+          return parsed === null ? [] : [parsed];
+        })
+        .toReversed();
       const events = rawActivities.flatMap((activity): ReadonlyArray<IssueEvent> => {
         const parsed = Json.toIssueEvent(activity);
         return parsed === null ? [] : [parsed];
@@ -433,14 +443,16 @@ export const make = Effect.gen(function* () {
         "getComments",
         {
           host,
-          path: `/${encodedScope}/-/issues/${number}/comments?sort=created&page=${page}&page_size=${COMMENTS_PAGE_SIZE}`,
+          path: `/${encodedScope}/-/issues/${number}/comments?sort=-created&page=${page}&page_size=${COMMENTS_PAGE_SIZE}`,
         },
         decodeIssueComments,
       );
-      const comments = rawComments.flatMap((comment): ReadonlyArray<IssueComment> => {
-        const parsed = Json.toIssueComment(comment, pageUrl);
-        return parsed === null ? [] : [parsed];
-      });
+      const comments = rawComments
+        .flatMap((comment): ReadonlyArray<IssueComment> => {
+          const parsed = Json.toIssueComment(comment, pageUrl);
+          return parsed === null ? [] : [parsed];
+        })
+        .toReversed();
       return {
         comments,
         nextCursor: rawComments.length >= COMMENTS_PAGE_SIZE ? String(page + 1) : null,

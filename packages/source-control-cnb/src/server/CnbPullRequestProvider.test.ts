@@ -121,6 +121,30 @@ describe("CnbPullRequestProvider", () => {
             ]),
           };
         }
+        if (parsed.pathname === "/org/sub/app/-/pull-in-batch") {
+          return {
+            body: JSON.stringify([
+              {
+                number: "40",
+                title: "Merged one",
+                state: "closed",
+                is_merged: true,
+                base: { ref: "main" },
+                head: { ref: "feat/a" },
+                reviewers: [{ username: "reviewer-1" }],
+              },
+              {
+                number: "38",
+                title: "Merged two",
+                state: "closed",
+                is_merged: true,
+                base: { ref: "main" },
+                head: { ref: "feat/c" },
+                reviewers: [{ username: "alice" }],
+              },
+            ]),
+          };
+        }
         return { status: 404, body: '{"errmsg":"not found"}' };
       });
 
@@ -139,7 +163,9 @@ describe("CnbPullRequestProvider", () => {
         firstPage.items.map((item) => item.number),
         [40],
       );
+      assert.deepEqual(firstPage.items[0]?.reviewRequestLogins, ["reviewer-1"]);
       assert.strictEqual(firstPage.continues, true);
+      assert.strictEqual(firstPage.truncated, true);
       assert.strictEqual(firstPage.resumeAfter, "p1");
       const firstUrl = new URL(requests[0]!.url);
       assert.strictEqual(firstUrl.searchParams.get("state"), "closed");
@@ -166,7 +192,9 @@ describe("CnbPullRequestProvider", () => {
         secondPage.items.map((item) => item.number),
         [38],
       );
+      assert.deepEqual(secondPage.items[0]?.reviewRequestLogins, ["alice"]);
       assert.strictEqual(secondPage.continues, false);
+      assert.strictEqual(secondPage.truncated, false);
     }),
   );
 
@@ -525,6 +553,48 @@ describe("CnbPullRequestProvider", () => {
       }),
   );
 
+  it.effect("reads slash-branch fallback and cross-repo fork file contents", () =>
+    Effect.gen(function* () {
+      const { runWithProvider } = makeHarness(({ url }) => {
+        const path = new URL(url).pathname;
+        if (path === "/org/app/-/pulls/12") {
+          return {
+            body: JSON.stringify({
+              number: "12",
+              title: "Fork slash ref",
+              state: "open",
+              base: { ref: "refs/heads/release/v1", repo: { path: "org/app" } },
+              head: { ref: "refs/heads/feat/login", repo: { path: "contributor/app" } },
+            }),
+          };
+        }
+        if (path === "/org/app/-/git/raw/release/v1/src/index.ts") {
+          return { body: "base content\n" };
+        }
+        if (path === "/contributor/app/-/git/raw/feat/login/src/index.ts") {
+          return { body: "fork content\n" };
+        }
+        return { status: 404, body: '{"errmsg":"not found"}' };
+      });
+
+      const contents = yield* runWithProvider((provider) =>
+        provider.getDiffFileContents!({
+          cwd: "/repo",
+          host: "cnb.cool",
+          repository: "org/app",
+          number: 12,
+          changeType: "change",
+          oldPath: "src/index.ts",
+          newPath: "src/index.ts",
+        }),
+      );
+      assert.deepEqual(contents, {
+        oldContents: "base content\n",
+        newContents: "fork content\n",
+      });
+    }),
+  );
+
   it.effect("fetches failing build stage logs and handles missing build SN", () =>
     Effect.gen(function* () {
       const { runWithProvider } = makeHarness(({ url }) => {
@@ -606,6 +676,21 @@ describe("CnbPullRequestProvider", () => {
             }),
           };
         }
+        if (path === "/org/app/-/pulls/12" && method === "GET") {
+          return {
+            body: JSON.stringify({
+              number: "12",
+              title: "Credits only",
+              body: "Co-authored-by: Claude <noreply@anthropic.com>",
+              state: "open",
+              base: { ref: "main", repo: { path: "org/app" } },
+              head: { ref: "feat/credits", repo: { path: "org/app" } },
+            }),
+          };
+        }
+        if (path === "/org/app/-/pulls/12/merge" && method === "PUT") {
+          return { body: JSON.stringify({ merged: true, sha: "merge-sha-12" }) };
+        }
         if (path === "/org/app/-/pulls/11/merge" && method === "PUT") {
           return mergeRefused
             ? { body: JSON.stringify({ merged: false, message: "Blocked by review" }) }
@@ -638,15 +723,49 @@ describe("CnbPullRequestProvider", () => {
           repository: "org/app",
           number: 11,
           action: "merge",
-          mergeMethod: "fast-forward",
+          mergeMethod: "squash",
           removeAgentCreditsOnMerge: true,
         }),
       );
       const mergeCall = requests.find((req) => req.method === "PUT");
       assert.deepEqual(JSON.parse(mergeCall!.bodyText), {
-        merge_style: "fast_forward",
+        merge_style: "squash",
         commit_title: "My PR (#11)",
         commit_message: "Summary",
+      });
+
+      yield* runWithProvider((provider) =>
+        provider.runAction({
+          cwd: "/repo",
+          host: "cnb.cool",
+          repository: "org/app",
+          number: 11,
+          action: "merge",
+          mergeMethod: "fast-forward",
+          removeAgentCreditsOnMerge: true,
+        }),
+      );
+      const fastForwardCall = requests.filter((req) => req.method === "PUT").at(-1);
+      assert.deepEqual(JSON.parse(fastForwardCall!.bodyText), {
+        merge_style: "fast_forward",
+      });
+
+      yield* runWithProvider((provider) =>
+        provider.runAction({
+          cwd: "/repo",
+          host: "cnb.cool",
+          repository: "org/app",
+          number: 12,
+          action: "merge",
+          mergeMethod: "squash",
+          removeAgentCreditsOnMerge: true,
+        }),
+      );
+      const creditsOnlyCall = requests.filter((req) => req.method === "PUT").at(-1);
+      assert.deepEqual(JSON.parse(creditsOnlyCall!.bodyText), {
+        merge_style: "squash",
+        commit_title: "Credits only (#12)",
+        commit_message: "",
       });
 
       mergeRefused = true;

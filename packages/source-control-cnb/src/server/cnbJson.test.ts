@@ -138,6 +138,13 @@ describe("cnbJson", () => {
           reviewId: "rev-1",
           comments: [
             {
+              id: "c2",
+              reply_to_comment_id: "c1",
+              body: "Done",
+              author: { username: "alice" },
+              created_at: "2026-05-01T10:05:00Z",
+            },
+            {
               id: "c1",
               path: "src/app.ts",
               start_line: 10,
@@ -148,13 +155,6 @@ describe("cnbJson", () => {
               body: "Fix this",
               author: { username: "bob" },
               created_at: "2026-05-01T10:00:00Z",
-            },
-            {
-              id: "c2",
-              reply_to_comment_id: "c1",
-              body: "Done",
-              author: { username: "alice" },
-              created_at: "2026-05-01T10:05:00Z",
             },
           ],
         },

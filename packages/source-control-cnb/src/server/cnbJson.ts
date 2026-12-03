@@ -775,23 +775,25 @@ export function toPullReviewThreads(input: {
           root.commit_hash != null &&
           root.commit_hash.trim() !== "" &&
           root.commit_hash.trim().toLowerCase() !== input.headSha.toLowerCase(),
-        comments: bucket.map((comment) => {
-          const actor = toActor(comment.author);
-          const createdAt = normalizeIso(comment.created_at);
-          const updatedAt = normalizeOptionalIso(comment.updated_at);
-          return {
-            id: `${reviewId}:${String(comment.id)}`,
-            author: actor,
-            body: comment.body ?? "",
-            createdAt,
-            ...(updatedAt !== null && updatedAt > createdAt ? { editedAt: updatedAt } : {}),
-            url: `${input.pageUrl}#comment-${String(comment.id)}`,
-            canEdit:
-              input.viewer !== null &&
-              actor !== null &&
-              actor.login.toLowerCase() === input.viewer.toLowerCase(),
-          };
-        }),
+        comments: bucket
+          .map((comment) => {
+            const actor = toActor(comment.author);
+            const createdAt = normalizeIso(comment.created_at);
+            const updatedAt = normalizeOptionalIso(comment.updated_at);
+            return {
+              id: `${reviewId}:${String(comment.id)}`,
+              author: actor,
+              body: comment.body ?? "",
+              createdAt,
+              ...(updatedAt !== null && updatedAt > createdAt ? { editedAt: updatedAt } : {}),
+              url: `${input.pageUrl}#comment-${String(comment.id)}`,
+              canEdit:
+                input.viewer !== null &&
+                actor !== null &&
+                actor.login.toLowerCase() === input.viewer.toLowerCase(),
+            };
+          })
+          .toSorted((left, right) => left.createdAt.localeCompare(right.createdAt)),
       });
     }
   }

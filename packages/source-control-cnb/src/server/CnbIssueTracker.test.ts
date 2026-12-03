@@ -161,11 +161,12 @@ describe("CnbIssueTracker", () => {
   it.effect("reads issue detail, activities, and paged comments", () =>
     Effect.gen(function* () {
       const pageOneComments = Array.from({ length: 50 }, (_, index) => ({
-        id: String(index + 1),
+        id: String(100 - index),
         author: { username: "alice" },
-        body: `Comment ${index + 1}`,
-        created_at: "2026-05-01T10:00:00Z",
+        body: `Comment ${100 - index}`,
+        created_at: `2026-05-01T10:${String(59 - index).padStart(2, "0")}:00Z`,
       }));
+      const seenSorts: Array<string | null> = [];
       const { runWithTracker } = makeHarness(({ url }) => {
         const parsed = new URL(url);
         if (parsed.pathname === "/user") return { body: '{"username":"alice"}' };
@@ -186,15 +187,16 @@ describe("CnbIssueTracker", () => {
           };
         }
         if (parsed.pathname === "/org/app/-/issues/9/comments") {
+          seenSorts.push(parsed.searchParams.get("sort"));
           const page = parsed.searchParams.get("page");
           if (page === "1") return { body: JSON.stringify(pageOneComments) };
           return {
             body: JSON.stringify([
               {
-                id: "51",
+                id: "50",
                 author: { username: "bob" },
-                body: "Page 2 comment",
-                created_at: "2026-05-01T11:00:00Z",
+                body: "Older page 2 comment",
+                created_at: "2026-05-01T09:30:00Z",
               },
             ]),
           };
@@ -225,6 +227,8 @@ describe("CnbIssueTracker", () => {
       assert.strictEqual(detail.displayKey, "#9");
       assert.strictEqual(detail.viewer, "alice");
       assert.strictEqual(detail.comments.length, 50);
+      assert.strictEqual(detail.comments[0]?.id, "51");
+      assert.strictEqual(detail.comments[49]?.id, "100");
       assert.strictEqual(detail.commentsCursor, "2");
       assert.strictEqual(detail.events[0]?.kind, "labeled");
 
@@ -237,9 +241,68 @@ describe("CnbIssueTracker", () => {
           cursor: detail.commentsCursor!,
         }),
       );
+      assert.deepEqual(seenSorts, ["-created", "-created"]);
       assert.strictEqual(page2.comments.length, 1);
-      assert.strictEqual(page2.comments[0]?.body, "Page 2 comment");
+      assert.strictEqual(page2.comments[0]?.body, "Older page 2 comment");
       assert.isNull(page2.nextCursor);
+    }),
+  );
+
+  it.effect("searches server-side on involvement=mentioned and rejects invalid cursors", () =>
+    Effect.gen(function* () {
+      const { requests, runWithTracker } = makeHarness(({ url }) => {
+        const parsed = new URL(url);
+        if (parsed.pathname === "/org/app/-/issues") {
+          const state = parsed.searchParams.get("state");
+          if (state === "open") {
+            return {
+              body: JSON.stringify([
+                {
+                  number: "15",
+                  title: "Issue mentioning alice in body",
+                  state: "open",
+                  created_at: "2026-05-01T10:00:00Z",
+                  updated_at: "2026-05-01T12:00:00Z",
+                },
+              ]),
+            };
+          }
+          return { body: "[]" };
+        }
+        return { status: 404, body: '{"errmsg":"not found"}' };
+      });
+
+      const mentioned = yield* runWithTracker((tracker) =>
+        tracker.listIssues({
+          cwd: "/repo",
+          host: "cnb.cool",
+          scope: "org/app",
+          involvement: "mentioned",
+          viewer: "alice",
+          state: "open",
+          sort: "updated",
+          limit: 10,
+        }),
+      );
+      assert.deepEqual(
+        mentioned.items.map((item) => item.key),
+        ["15"],
+      );
+      assert.strictEqual(new URL(requests[0]!.url).searchParams.get("keyword"), "@alice");
+
+      const invalid = yield* runWithTracker((tracker) =>
+        tracker.listIssues({
+          cwd: "/repo",
+          host: "cnb.cool",
+          scope: "org/app",
+          involvement: "all",
+          state: "all",
+          sort: "updated",
+          limit: 10,
+          cursor: "not-a-valid-cursor",
+        }),
+      ).pipe(Effect.flip);
+      assert.strictEqual(invalid.reason, "failed");
     }),
   );
 

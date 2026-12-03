@@ -39,10 +39,10 @@ export const isChangeRequestCloseCommand = (command: string) =>
 // wrapper's closing quote in `-lc "gh pr merge 19" > "log"` still ends the word `19`.
 const SHELL_WORD =
   /"((?:\\[\s\S]|[^"\\])*)"?|'([^']*)'?|((?:\\[\s\S]|[^\s"'\\])+(?:(?<==)(?:"(?:\\[\s\S]|[^"\\])*"|'[^']*'))?)/gu;
-// A whole word that names one, so a number inside `--subject "Release 20"` does not. Of the
-// hosts' close commands only Azure's selects one with a flag, so `--subject=2026` and
-// `--body=<pull request URL>` are option text.
-const NAMED_CHANGE_REQUEST = /^(?:--id=)?#?(\d+)$|^(?!-)\S*\/(?:pulls?|merge_requests)\/(\d+)\/?$/u;
+// A whole word that names one, so a number inside `--subject "Release 20"` does not.
+const NAMED_CHANGE_REQUEST =
+  /^(?:--(?:id|number)=)?#?(\d+)$|^(?!-)\S*\/(?:pulls?|merge_requests)\/(\d+)\/?$/u;
+const EXPLICIT_NUMBER_FLAG = /^--(?:id|number)(?:=(\d+))?$/u;
 
 /**
  * The change request numbers a merge or close command names, or "any" when one names none, as a
@@ -55,15 +55,34 @@ export function changeRequestsClosedBy(command: string): ReadonlySet<number> | "
     for (const match of command.matchAll(new RegExp(close.source, `${close.flags}g`))) {
       // From the match's start, since Azure's match runs through `--id` to `--status`.
       const args = command.slice(match.index).split(/[;&|\n]/u, 1)[0] ?? "";
-      // Every host's merge and close takes one change request, so any later one is option text.
-      let target: string | undefined;
+      const words: Array<string> = [];
       for (const [, double, single, bare] of args.matchAll(SHELL_WORD)) {
         // A comment ends the command.
         if (bare !== undefined && /^#(?!\d+$)/u.test(bare)) break;
-        const word = double ?? single ?? bare?.replace(/\\([\s\S])|["']/gu, "$1") ?? "";
-        const [, number, url] = NAMED_CHANGE_REQUEST.exec(word) ?? [];
-        target = number ?? url;
-        if (target !== undefined) break;
+        words.push(double ?? single ?? bare?.replace(/\\([\s\S])|["']/gu, "$1") ?? "");
+      }
+
+      let target: string | undefined;
+      for (let index = 0; index < words.length; index += 1) {
+        const flagMatch = EXPLICIT_NUMBER_FLAG.exec(words[index]!);
+        if (flagMatch === null) continue;
+        if (flagMatch[1] !== undefined) {
+          target = flagMatch[1];
+          break;
+        }
+        const valueMatch = /^#?(\d+)$/u.exec(words[index + 1] ?? "");
+        if (valueMatch !== null) {
+          target = valueMatch[1];
+          break;
+        }
+      }
+      if (target === undefined) {
+        // Every host's merge and close takes one change request, so any later one is option text.
+        for (const word of words) {
+          const [, number, url] = NAMED_CHANGE_REQUEST.exec(word) ?? [];
+          target = number ?? url;
+          if (target !== undefined) break;
+        }
       }
       if (target === undefined) return "any";
       named.add(Number(target));

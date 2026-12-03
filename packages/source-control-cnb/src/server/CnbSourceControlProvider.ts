@@ -1,4 +1,5 @@
 import {
+  isSecretReference,
   requireSettingsSecretLiteral,
   SourceControlProviderError,
   type ChangeRequest,
@@ -123,12 +124,35 @@ export const makeDiscovery = Effect.gen(function* () {
           )
         : Option.none<string>();
 
+    const hasSavedToken = (hostName: string) => {
+      const token = settings.tokens[hostName];
+      return isSecretReference(token) || (typeof token === "string" && token.trim() !== "");
+    };
     const configured = yield* credentials.configuredHosts();
+    const disabledAccounts = Object.entries(settings.hosts).flatMap(([rawHost, choice]) => {
+      if (choice.enabled !== false) return [];
+      const hostName = Hosts.normalizeCnbHost(rawHost);
+      if (!hostName) return [];
+      return [
+        {
+          host: hostName,
+          account: choice.account ?? hostName,
+          active: false,
+          authenticated: false,
+          error: "turned off in Settings.",
+        },
+      ];
+    });
+    const mergeDisabledAccounts = (
+      accounts: NonNullable<SourceControlProviderAuth["accounts"]>,
+    ): NonNullable<SourceControlProviderAuth["accounts"]> => {
+      const present = new Set(accounts.map((entry) => entry.host));
+      return [...accounts, ...disabledAccounts.filter((entry) => !present.has(entry.host))];
+    };
     const targetHost =
-      settings.tokens[HOST] !== undefined ||
-      CnbCredentials.environmentToken(HOST, environment) !== null
+      hasSavedToken(HOST) || CnbCredentials.environmentToken(HOST, environment) !== null
         ? HOST
-        : (configured[0] ?? HOST);
+        : (configured[0] ?? disabledAccounts[0]?.host ?? HOST);
 
     const item = (fields: {
       readonly auth: SourceControlProviderAuth;
@@ -145,13 +169,17 @@ export const makeDiscovery = Effect.gen(function* () {
     });
 
     if (settings.hosts[targetHost]?.enabled === false) {
+      const accounts = mergeDisabledAccounts([]);
       return item({
-        available: cliAvailable || configured.length > 0,
-        auth: providerAuth({
-          status: "unauthenticated",
-          host: targetHost,
-          detail: `${targetHost} is turned off in Settings.`,
-        }),
+        available: true,
+        auth: {
+          ...providerAuth({
+            status: "unauthenticated",
+            host: targetHost,
+            detail: `${targetHost} is turned off in Settings.`,
+          }),
+          ...(accounts.length > 0 ? { accounts } : {}),
+        },
       });
     }
 
@@ -159,32 +187,43 @@ export const makeDiscovery = Effect.gen(function* () {
       requireSettingsSecretLiteral(settings.tokens[targetHost], current?.secretProviders ?? {}),
     );
     if (Result.isFailure(saved)) {
+      const accounts = mergeDisabledAccounts([]);
       return item({
         available: true,
-        auth: providerAuth({
-          status: "unauthenticated",
-          host: targetHost,
-          detail: saved.failure.message,
-        }),
+        auth: {
+          ...providerAuth({
+            status: "unauthenticated",
+            host: targetHost,
+            detail: saved.failure.message,
+          }),
+          ...(accounts.length > 0 ? { accounts } : {}),
+        },
       });
     }
 
     const credentialResult = yield* Effect.result(credentials.get(targetHost));
     if (Result.isFailure(credentialResult)) {
       const error = credentialResult.failure;
+      const accounts = mergeDisabledAccounts([]);
       if (error._tag === "CnbCliMissingError") {
         return item({
-          available: false,
-          auth: providerAuth({ status: "unknown", detail: INSTALL_HINT }),
+          available: accounts.length > 0,
+          auth: {
+            ...providerAuth({ status: "unknown", detail: INSTALL_HINT }),
+            ...(accounts.length > 0 ? { accounts } : {}),
+          },
         });
       }
       return item({
-        available: cliAvailable,
-        auth: providerAuth({
-          status: error._tag === "CnbNotSignedInError" ? "unauthenticated" : "unknown",
-          host: targetHost,
-          detail: error.message,
-        }),
+        available: cliAvailable || accounts.length > 0,
+        auth: {
+          ...providerAuth({
+            status: error._tag === "CnbNotSignedInError" ? "unauthenticated" : "unknown",
+            host: targetHost,
+            detail: error.message,
+          }),
+          ...(accounts.length > 0 ? { accounts } : {}),
+        },
       });
     }
 
@@ -213,7 +252,7 @@ export const makeDiscovery = Effect.gen(function* () {
             account: username,
             detail,
           }),
-          accounts: [
+          accounts: mergeDisabledAccounts([
             {
               host: targetHost,
               account: username,
@@ -221,34 +260,42 @@ export const makeDiscovery = Effect.gen(function* () {
               authenticated: true,
               ...(envVar === undefined ? {} : { environmentVariable: envVar }),
             },
-          ],
+          ]),
         },
       });
     }
 
     if (answer.failure.reason === "unauthenticated") {
+      const accounts = mergeDisabledAccounts([]);
       return item({
         available: true,
-        auth: providerAuth({
-          status: "unauthenticated",
-          host: targetHost,
-          detail:
-            credential.source === "settings"
-              ? "CNB refused the token saved in Settings. Replace or remove it in Settings."
-              : credential.source === "env"
-                ? "CNB refused the token in CNB_TOKEN. Replace or unset it."
-                : `CNB refused the cnb login. Run \`${LOGIN}\` again.`,
-        }),
+        auth: {
+          ...providerAuth({
+            status: "unauthenticated",
+            host: targetHost,
+            detail:
+              credential.source === "settings"
+                ? "CNB refused the token saved in Settings. Replace or remove it in Settings."
+                : credential.source === "env"
+                  ? "CNB refused the token in CNB_TOKEN. Replace or unset it."
+                  : `CNB refused the cnb login. Run \`${LOGIN}\` again.`,
+          }),
+          ...(accounts.length > 0 ? { accounts } : {}),
+        },
       });
     }
 
+    const accounts = mergeDisabledAccounts([]);
     return item({
       available: true,
-      auth: providerAuth({
-        status: "unknown",
-        host: targetHost,
-        detail: `Could not verify ${targetHost}: ${answer.failure.detail}`,
-      }),
+      auth: {
+        ...providerAuth({
+          status: "unknown",
+          host: targetHost,
+          detail: `Could not verify ${targetHost}: ${answer.failure.detail}`,
+        }),
+        ...(accounts.length > 0 ? { accounts } : {}),
+      },
     });
   });
 
@@ -283,7 +330,11 @@ const cloneUrls = (target: Target, webUrl?: string) => {
   const base =
     webUrl?.trim().replace(/\/+$/u, "") || Hosts.webRepositoryUrl(target.host, target.repository);
   const url = `${base}.git`;
-  return { nameWithOwner: target.repository, url, sshUrl: url };
+  const normalizedHost = Hosts.normalizeCnbHost(target.host) || HOST;
+  const sshUrl = normalizedHost.includes(":")
+    ? `ssh://git@${normalizedHost}/${target.repository}.git`
+    : `git@${normalizedHost}:${target.repository}.git`;
+  return { nameWithOwner: target.repository, url, sshUrl };
 };
 
 export const make = Effect.gen(function* () {

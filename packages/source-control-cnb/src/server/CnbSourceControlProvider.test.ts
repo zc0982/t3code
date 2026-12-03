@@ -121,6 +121,33 @@ describe("CnbSourceControlProvider", () => {
     }).pipe(Effect.provide(apiLayer));
   });
 
+  it.effect("keeps disabled hosts visible with accounts so users can re-enable them", () => {
+    const { apiLayer } = makeHarness({ env: {}, hasCli: false });
+    return Effect.gen(function* () {
+      const settings = yield* TestSourceControlHost.TestSourceControlHostSettings;
+      yield* settings.update({
+        sourceControlHosts: {
+          cnb: {
+            hosts: { "cnb.cool": { enabled: false } },
+          },
+        },
+      });
+      const discovery = yield* CnbSourceControlProvider.makeDiscovery;
+      const item = yield* discovery.probe("/repo");
+      assert.strictEqual(item.status, "available");
+      assert.strictEqual(item.auth.status, "unauthenticated");
+      assert.deepStrictEqual(item.auth.accounts, [
+        {
+          host: "cnb.cool",
+          account: "cnb.cool",
+          active: false,
+          authenticated: false,
+          error: "turned off in Settings.",
+        },
+      ]);
+    }).pipe(Effect.provide(apiLayer));
+  });
+
   it.effect("refines self-hosted CNB remotes configured in Settings", () => {
     const { apiLayer } = makeHarness({ env: {} });
     return Effect.gen(function* () {
@@ -177,6 +204,15 @@ describe("CnbSourceControlProvider", () => {
               body: JSON.stringify({
                 path: "org/sub/new-app",
                 web_url: "https://cnb.cool/org/sub/new-app",
+              }),
+            };
+          }
+          if (url === "https://api.cnb.corp:2222/team/app") {
+            return {
+              status: 200,
+              body: JSON.stringify({
+                path: "team/app",
+                web_url: "https://cnb.corp:2222/team/app",
               }),
             };
           }
@@ -248,9 +284,24 @@ describe("CnbSourceControlProvider", () => {
         assert.deepStrictEqual(createdRepo, {
           nameWithOwner: "org/sub/new-app",
           url: "https://cnb.cool/org/sub/new-app.git",
-          sshUrl: "https://cnb.cool/org/sub/new-app.git",
+          sshUrl: "git@cnb.cool:org/sub/new-app.git",
         });
         assert.deepStrictEqual(seenBodies[1], { name: "new-app", visibility: "private" });
+
+        const settings = yield* TestSourceControlHost.TestSourceControlHostSettings;
+        yield* settings.update({
+          sourceControlHosts: { cnb: { tokens: { "cnb.corp:2222": "tok_corp" } } },
+        });
+        const cloneUrlsWithPort = yield* provider.getRepositoryCloneUrls({
+          cwd: "/repo",
+          host: "cnb.corp:2222",
+          repository: "team/app",
+        });
+        assert.deepStrictEqual(cloneUrlsWithPort, {
+          nameWithOwner: "team/app",
+          url: "https://cnb.corp:2222/team/app.git",
+          sshUrl: "ssh://git@cnb.corp:2222/team/app.git",
+        });
 
         const issueLink = provider.resolveLink?.({
           cwd: "/repo",
