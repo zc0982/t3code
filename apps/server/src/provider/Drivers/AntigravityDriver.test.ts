@@ -144,6 +144,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       executablePath,
       [
         "#!/bin/sh",
+        `[ "$1" = usage ] && { echo 'Error: Please sign in to view account usage.'; exit 0; }`,
         ...(options.loginRequired
           ? [`printf '%s\\n' ${shellQuote(ANTIGRAVITY_AUTH_STDOUT_PREFIX + authorizationUrl)}`]
           : []),
@@ -197,6 +198,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     agent: boolean;
     handle: ChildProcessSpawner.ChildProcessHandle;
   }> = [];
+  const usageReads: Array<ChildProcessSpawner.ChildProcessHandle> = [];
 
   const installState = yield* SubscriptionRef.make(options.installState ?? noManagedRuntime);
   const updateChecked = yield* Deferred.make<void>();
@@ -256,6 +258,10 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       if (command._tag !== "StandardCommand")
         return yield* Effect.die("Unexpected process pipeline.");
       const handle = yield* spawner.spawn(command);
+      if (command.args[0] === "usage") {
+        usageReads.push(handle);
+        return handle;
+      }
       const environment = command.options.env ?? {};
       const env = (name: string) => {
         const value = environment[name];
@@ -320,6 +326,10 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       yield* launch.handle.exitCode.pipe(Effect.ignore);
       expect(yield* launch.handle.isRunning).toBe(false);
       if (launch.cwd) expect(yield* fs.exists(launch.cwd)).toBe(false);
+    }
+    for (const handle of usageReads) {
+      yield* handle.exitCode.pipe(Effect.ignore);
+      expect(yield* handle.isRunning).toBe(false);
     }
   });
   return {

@@ -244,6 +244,30 @@ function antigravityEnvironment(
   };
 }
 
+/** `agy usage` reads the ACP runtime's sign-in through `geminiHome`, with no browser or ACP settings. */
+export function antigravityUsageEnvironment(
+  baseEnv: NodeJS.ProcessEnv,
+  authMethod: AntigravityAuthMethod,
+  geminiHome: string,
+): NodeJS.ProcessEnv {
+  const environment: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(baseEnv)) {
+    if (!removedEnvironmentKeys.has(key.toUpperCase())) environment[key] = value;
+  }
+  return {
+    ...environment,
+    // Matches the ACP runtime, which keeps Google account sign-ins out of the shared OS keyring.
+    ...(authMethod === "oauth-personal"
+      ? { SSH_CONNECTION: baseEnv.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0" }
+      : {}),
+    GEMINI_HOME: geminiHome,
+    AGY_ACP_FORCE_FILE_STORAGE: "1",
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
+    AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+    ELECTRON_RUN_AS_NODE: "1",
+  };
+}
+
 class AntigravitySkillLinkError extends Schema.TaggedError<AntigravitySkillLinkError>()(
   "AntigravitySkillLinkError",
   { link: Schema.String, cause: Schema.Defect() },
