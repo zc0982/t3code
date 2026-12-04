@@ -39,6 +39,7 @@ import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.ts";
+import { resolveClaudeHomeLayout } from "../provider/Drivers/ClaudeHomeLayout.ts";
 import { resolveCodexHomeLayout } from "../provider/Drivers/CodexHomeLayout.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
@@ -1575,18 +1576,6 @@ export const make = Effect.gen(function* () {
     ).pipe(Effect.orElseSucceed((): ReadonlyMap<string, string> => new Map()));
   });
 
-  const resolveClaudeConfigDir = (homePath: string, environmentHome?: string): string => {
-    const configured = homePath.trim();
-    if (configured.length > 0) {
-      return path.resolve(expandHomePath(configured, homeDir));
-    }
-    const fromEnvironment = environmentHome?.trim() ?? "";
-    if (fromEnvironment.length > 0) {
-      return path.resolve(expandHomePath(fromEnvironment, homeDir));
-    }
-    return path.join(homeDir, ".claude");
-  };
-
   const discoverClaudeTranscripts = Effect.fn("AgentSessionScanner.discoverClaudeTranscripts")(
     function* (homePath: string, providerInstanceId: ProviderInstanceId, operationBudget: number) {
       const projectsDir = path.join(homePath, "projects");
@@ -1985,10 +1974,15 @@ export const make = Effect.gen(function* () {
         } else if (source === "claudeAgent") {
           const config = decodeClaudeSettings(instance.config ?? {});
           if (Option.isNone(config)) continue;
-          homePath = resolveClaudeConfigDir(
-            config.value.homePath,
-            environmentHome("CLAUDE_CONFIG_DIR"),
+          const claudeEnvironment = yield* mergeProviderInstanceEnvironment(
+            instance.environment,
+            hostEnvironment,
+          ).pipe(Effect.provideService(HostProcess.HomeDirectory, homeDir));
+          const layout = yield* resolveClaudeHomeLayout(config.value, claudeEnvironment).pipe(
+            Effect.provideService(Path.Path, path),
+            Effect.provideService(HostProcess.HomeDirectory, homeDir),
           );
+          homePath = layout.sharedHomePath;
         } else {
           const config = decodeCodexSettings(instance.config ?? {});
           if (Option.isNone(config)) continue;
@@ -2005,7 +1999,19 @@ export const make = Effect.gen(function* () {
           homePath = layout.sharedHomePath;
         }
 
-        const homeKey = `${source}\0${yield* directoryIdentity(homePath)}`;
+        let homeIdentity: string;
+        if (source === "claudeAgent") {
+          const projectsPath = path.join(homePath, "projects");
+          const hasProjects = yield* fileSystem
+            .exists(projectsPath)
+            .pipe(Effect.orElseSucceed(() => false));
+          homeIdentity = hasProjects
+            ? `projects:${yield* directoryIdentity(projectsPath)}`
+            : `home:${yield* directoryIdentity(homePath)}`;
+        } else {
+          homeIdentity = yield* directoryIdentity(homePath);
+        }
+        const homeKey = `${source}\0${homeIdentity}`;
         if (seenHomes.has(homeKey)) continue;
         seenHomes.add(homeKey);
         homes.push({ homePath, providerInstanceId: instanceId });

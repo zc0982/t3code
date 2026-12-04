@@ -45,13 +45,6 @@ export function planClaudeAccountSave(input: {
   const configDir = input.draft.configDir.trim();
   const adding = input.instanceId === null;
   if (adding && name.length === 0) return { error: m(msg("Enter a name for this account.")) };
-  if (adding && configDir.length === 0) {
-    return {
-      error: m(
-        msg`Enter the ${{ provider: "Claude" }} config folder this account is signed in with.`,
-      ),
-    };
-  }
   const instanceId =
     input.instanceId ??
     ProviderInstanceId.make(
@@ -71,7 +64,11 @@ export function planClaudeAccountSave(input: {
     : { driver: CLAUDE_DRIVER };
   const { displayName: _displayName, config: _config, ...rest } = current;
   const { homePath: _homePath, ...config } = configRecord(current);
-  const nextConfig = configDir ? { ...config, homePath: configDir } : config;
+  const nextConfig = configDir
+    ? { ...config, homePath: configDir, homeMode: "direct" }
+    : adding
+      ? { ...config, homeMode: "shadow" }
+      : config;
   const instance: ProviderInstanceConfig = {
     ...rest,
     ...(adding ? { enabled: true } : {}),

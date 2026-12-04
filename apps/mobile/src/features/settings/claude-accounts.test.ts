@@ -32,12 +32,23 @@ describe("planClaudeAccountSave", () => {
           driver: "claudeAgent",
           enabled: true,
           displayName: "Work",
-          config: { homePath: "~/.claude-willy" },
+          config: { homePath: "~/.claude-willy", homeMode: "direct" },
         },
       },
     });
     expect(plan("", "~/.claude-willy")).toHaveProperty("error");
-    expect(plan("Willy", " ")).toHaveProperty("error");
+    expect(plan("Willy", " ")).toEqual({
+      mutation: {
+        operation: "create",
+        instanceId: "claudeAgent_willy",
+        instance: {
+          driver: "claudeAgent",
+          enabled: true,
+          displayName: "Willy",
+          config: { homeMode: "shadow" },
+        },
+      },
+    });
   });
 
   it("edits the name and folder without dropping the instance's other settings", () => {
@@ -70,6 +81,7 @@ describe("planClaudeAccountSave", () => {
             binaryPath: "/opt/claude",
             launchArgs: "--chrome",
             homePath: "~/.claude-willy",
+            homeMode: "direct",
           },
         },
       },

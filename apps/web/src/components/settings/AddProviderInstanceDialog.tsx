@@ -3,6 +3,7 @@ import { m as resolveMessage } from "~/i18n/messages";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
+import { useAtomValue } from "@effect/atom-react";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
@@ -32,6 +33,7 @@ import {
 import { cn } from "../../lib/utils";
 import { normalizeProviderAccentColor } from "../../providerInstances";
 import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
+import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
 import { ChatGptConnectionButton } from "./ChatGptConnectionButton";
@@ -62,6 +64,7 @@ import { AcpRegistrySearchStep, useAcpRegistrySearch } from "./AcpRegistrySearch
 import { ProviderWizardAuthenticationStep } from "./ProviderWizardAuthenticationStep";
 import { resolveOfficialAcpRegistryIconUrl } from "./AcpRegistryIcon";
 import { AddManagedCodexAccountDialog } from "./CodexSetupSection";
+import { ClaudeScannedAccountsDialog } from "./ClaudeScannedAccountsDialog";
 import { MultipleAccountsNote } from "./MultipleAccountsNote";
 import { ProviderEnvironmentSection } from "./ProviderInstanceCard";
 import { useSecretSources } from "./SecretSourceInput";
@@ -172,6 +175,10 @@ export function AddProviderInstanceDialog({
 
   const [wizardStep, setWizardStep] = useState(0);
   const [addingChatGptAccount, setAddingChatGptAccount] = useState(false);
+  const [scanningClaudeAccounts, setScanningClaudeAccounts] = useState(false);
+  const canScanClaude = useAtomValue(
+    serverEnvironment.scanClaudeCredentials.permissionAtom(environmentId),
+  );
   // Drivers the administrator's policy leaves out are not offered at all.
   const managedPolicy = useManagedPolicy(environmentId);
   const featuredDriverOptions = FEATURED_DRIVER_OPTIONS.filter((option) =>
@@ -213,6 +220,7 @@ export function AddProviderInstanceDialog({
   const showRegistrySearch =
     !createdInstanceId &&
     !addingChatGptAccount &&
+    !scanningClaudeAccounts &&
     wizardStep === 0 &&
     !(isAcpRegistry && isManualAcpConfiguration);
   // Searches while Show more is closed, so the fold opens on results.
@@ -387,10 +395,17 @@ export function AddProviderInstanceDialog({
     setHasAttemptedSubmit(true);
     if (instanceIdError !== null || (isAcpRegistry && acpSelectionError !== null)) return;
 
-    const config =
+    const rawConfig =
       driver === "codex"
         ? { ...configByDriver[driver], setupMode: "existing" }
         : (configByDriver[driver] ?? {});
+    const hasExplicitClaudePaths =
+      (typeof rawConfig.homePath === "string" && rawConfig.homePath.trim().length > 0) ||
+      (typeof rawConfig.shadowHomePath === "string" && rawConfig.shadowHomePath.trim().length > 0);
+    const config =
+      driver === "claudeAgent"
+        ? { ...rawConfig, homeMode: hasExplicitClaudePaths ? "direct" : "shadow" }
+        : rawConfig;
     const hasConfig = Object.keys(config).length > 0;
     const normalizedAccentColor = normalizeProviderAccentColor(accentColor);
 
@@ -423,7 +438,11 @@ export function AddProviderInstanceDialog({
       return;
     }
     onCreated?.(brandedId, driver);
-    if (isAcpRegistry && !isLocalAcp) {
+    const hasCustomClaudeHome =
+      driver === "claudeAgent" &&
+      typeof config.homePath === "string" &&
+      config.homePath.trim().length > 0;
+    if ((isAcpRegistry && !isLocalAcp) || (driver === "claudeAgent" && !hasCustomClaudeHome)) {
       setCreatedInstanceId(brandedId);
       setIsSaving(false);
       setWizardStep(2);
@@ -450,6 +469,24 @@ export function AddProviderInstanceDialog({
         environmentId={environmentId}
         onClose={() => onOpenChange(false)}
         onAccountCreated={(instanceId) => onCreated?.(instanceId, ProviderDriverKind.make("codex"))}
+      />
+    );
+  }
+
+  if (scanningClaudeAccounts) {
+    return (
+      <ClaudeScannedAccountsDialog
+        open
+        environmentId={environmentId}
+        environmentLabel={environmentLabel}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setScanningClaudeAccounts(false);
+        }}
+        onAccountAdded={(createdId) => {
+          onCreated?.(createdId, ProviderDriverKind.make("claudeAgent"));
+          setScanningClaudeAccounts(false);
+          onOpenChange(false);
+        }}
       />
     );
   }
@@ -481,7 +518,7 @@ export function AddProviderInstanceDialog({
               currentStep={wizardStep}
               summaries={wizardStepSummaries}
               instanceIdError={instanceIdError}
-              disabled={isSaving || isPreparingRegistryAgent}
+              disabled={isSaving || isPreparingRegistryAgent || createdInstanceId !== null}
               onNavigation={applyWizardNavigation}
             />
           )}
@@ -777,6 +814,27 @@ export function AddProviderInstanceDialog({
                       onClick={() => setAddingChatGptAccount(true)}
                     />
                   )}
+                </>
+              ) : wizardStep === 0 && driver === "claudeAgent" ? (
+                <>
+                  {canScanClaude &&
+                  canManageProviders &&
+                  !driverLocks?.configKeys.has("homePath") ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setScanningClaudeAccounts(true)}
+                    >
+                      <T>Scan existing logins</T>
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="sm"
+                    disabled={isPreparingRegistryAgent}
+                    onClick={() => navigateToStep(wizardStep + 1)}
+                  >
+                    <T>Next</T>
+                  </Button>
                 </>
               ) : wizardStep < (isAcpRegistry ? 1 : 2) ? (
                 <Button

@@ -112,6 +112,8 @@ const makeClaudeConfig = (overrides: Partial<ClaudeSettings>): ClaudeSettings =>
   enabled: false,
   binaryPath: "claude",
   homePath: "",
+  shadowHomePath: "",
+  homeMode: "direct",
   customModels: [],
   launchArgs: "",
   autoCompactWindow: "",
@@ -1001,6 +1003,66 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
         }).pipe(Effect.provide(layerTest)),
     );
   }
+
+  it.effect(
+    "does not read credential or account files during initialization when Claude is disabled",
+    () =>
+      Effect.gen(function* () {
+        const baseFs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const home = yield* baseFs.makeTempDirectoryScoped({ prefix: "t3-claude-disabled-home-" });
+        const claudeDir = path.join(home, ".claude");
+        yield* baseFs.makeDirectory(claudeDir, { recursive: true });
+        yield* baseFs.writeFileString(
+          path.join(claudeDir, ".credentials.json"),
+          JSON.stringify({ claudeAiOauth: { accessToken: "should-not-read" } }),
+        );
+        yield* baseFs.writeFileString(
+          path.join(home, ".claude.json"),
+          JSON.stringify({ oauthAccount: { accountUuid: "acc-1" } }),
+        );
+
+        const readPaths: Array<string> = [];
+        const spyFs: FileSystem.FileSystem = {
+          ...baseFs,
+          readFileString: (filePath, encoding) => {
+            readPaths.push(filePath);
+            return baseFs.readFileString(filePath, encoding);
+          },
+          readFile: (filePath) => {
+            readPaths.push(filePath);
+            return baseFs.readFile(filePath);
+          },
+        };
+
+        const claudeId = ProviderInstanceId.make("claudeAgent");
+        yield* makeProviderInstanceRegistry<ClaudeDriverEnv>({
+          drivers: [ClaudeDriver],
+          configMap: {
+            [claudeId]: {
+              driver: ProviderDriverKind.make("claudeAgent"),
+              enabled: false,
+              config: makeClaudeConfig({ enabled: false }),
+            },
+          },
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              Layer.succeed(FileSystem.FileSystem, spyFs),
+              Layer.succeed(HostProcess.HomeDirectory, home),
+              Layer.succeed(HostProcess.Platform, "linux"),
+            ),
+          ),
+        );
+
+        expect(
+          readPaths.filter(
+            (readPath) =>
+              readPath.endsWith(".credentials.json") || readPath.endsWith(".claude.json"),
+          ),
+        ).toEqual([]);
+      }).pipe(Effect.provide(layerTest)),
+  );
 
   it.effect(
     "shadows instances whose driver is not registered in this build without failing boot",

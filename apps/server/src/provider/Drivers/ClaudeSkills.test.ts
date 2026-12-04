@@ -5,7 +5,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
-import { discoverClaudeSkills as discoverSkills } from "./ClaudeSkills.ts";
+import {
+  discoverClaudeSkills as discoverSkills,
+  hasExternalClaudeApiAuth,
+  readClaudeSettingsEnv,
+} from "./ClaudeSkills.ts";
 import { planClaudeSkillDispatch } from "./ClaudeSkillDispatch.ts";
 
 // Windows makes the managed directory fixture-controlled without reading host policy or skills.
@@ -1466,5 +1470,45 @@ it.layer(NodeServices.layer)("discoverClaudeSkills", (it) => {
         ],
       );
     }),
+  );
+
+  it.effect(
+    "reads external auth variables from settings.json and excludes unrelated CLAUDE_CODE_USE_* flags",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-claude-auth-env-" });
+        const configDir = path.join(tempDir, "claude-home");
+        yield* fs.makeDirectory(configDir, { recursive: true });
+        yield* fs.writeFileString(
+          path.join(configDir, "settings.json"),
+          JSON.stringify({
+            env: {
+              ANTHROPIC_API_KEY: "sk-ant-settings-key",
+              CLAUDE_CODE_OAUTH_TOKEN: "oauth-settings-token",
+              CLAUDE_CODE_USE_BEDROCK: 1,
+            },
+          }),
+        );
+
+        const env = yield* readClaudeSettingsEnv({ homePath: configDir }, undefined, {}).pipe(
+          Effect.provideService(HostProcess.Platform, "win32"),
+        );
+        assert.equal(env.ANTHROPIC_API_KEY, "sk-ant-settings-key");
+        assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, "oauth-settings-token");
+        assert.equal(env.CLAUDE_CODE_USE_BEDROCK, 1);
+
+        assert.isFalse(hasExternalClaudeApiAuth({ CLAUDE_CODE_USE_POWERSHELL_TOOL: "1" }));
+        assert.isFalse(
+          hasExternalClaudeApiAuth({ ANTHROPIC_BASE_URL: "https://api.anthropic.com" }),
+        );
+        assert.isTrue(hasExternalClaudeApiAuth({ ANTHROPIC_API_KEY: "sk-ant-1" }));
+        assert.isTrue(hasExternalClaudeApiAuth({ ANTHROPIC_AUTH_TOKEN: "proxy-token" }));
+        assert.isTrue(hasExternalClaudeApiAuth({ CLAUDE_CODE_OAUTH_TOKEN: "tok" }));
+        assert.isTrue(hasExternalClaudeApiAuth({ CLAUDE_CODE_USE_VERTEX: "true" }));
+        assert.isTrue(hasExternalClaudeApiAuth({ CLAUDE_CODE_USE_FOUNDRY: "1" }));
+        assert.isTrue(hasExternalClaudeApiAuth(env));
+      }),
   );
 });

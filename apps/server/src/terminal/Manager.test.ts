@@ -3361,6 +3361,13 @@ it.layer(
       config: { homePath: "/configured/claude" },
       expectedHome: "/configured/claude",
     },
+    {
+      name: "Claude shadow home",
+      driver: "claudeAgent",
+      variable: "CLAUDE_CONFIG_DIR",
+      config: { homePath: "/configured/claude", shadowHomePath: "/configured/claude-shadow" },
+      expectedHome: "/configured/claude-shadow",
+    },
   ])("prefers $name over the instance environment", ({ driver, variable, config, expectedHome }) =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
@@ -3387,6 +3394,59 @@ it.layer(
         }),
       ),
     ),
+  );
+
+  it.effect(
+    "assigns CLAUDE_CONFIG_DIR to the managed shadow home for homeMode: 'shadow', even when host env sets CLAUDE_CONFIG_DIR, while legacy empty config stays direct",
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const serverSettings = yield* ServerSettings.ServerSettingsService;
+        const stateDir = path.resolve("/tmp/t3-terminal-state");
+
+        const shadowInstanceId = ProviderInstanceId.make("claudeAgent_personal");
+        const shadowEnvironment = yield* TerminalManager.resolveProviderInstanceTerminalEnvironment(
+          {
+            deriveProviderInstanceConfigMap,
+            serverSettings,
+            path,
+            stateDir,
+            rawProviderInstanceId: shadowInstanceId,
+            env: { CLAUDE_CONFIG_DIR: "/host/override-claude" },
+          },
+        );
+        expect(shadowEnvironment.CLAUDE_CONFIG_DIR).toBe(
+          path.join(stateDir, "providers", "claude", shadowInstanceId, "shadow"),
+        );
+
+        const legacyInstanceId = ProviderInstanceId.make("claudeAgent_legacy");
+        const legacyEnvironment = yield* TerminalManager.resolveProviderInstanceTerminalEnvironment(
+          {
+            deriveProviderInstanceConfigMap,
+            serverSettings,
+            path,
+            stateDir,
+            rawProviderInstanceId: legacyInstanceId,
+            env: undefined,
+          },
+        );
+        expect(legacyEnvironment.CLAUDE_CONFIG_DIR).toBeUndefined();
+      }).pipe(
+        Effect.provide(
+          ServerSettings.layerTest({
+            providerInstances: {
+              [ProviderInstanceId.make("claudeAgent_personal")]: {
+                driver: ProviderDriverKind.make("claudeAgent"),
+                config: { homeMode: "shadow" },
+              },
+              [ProviderInstanceId.make("claudeAgent_legacy")]: {
+                driver: ProviderDriverKind.make("claudeAgent"),
+                config: {},
+              },
+            },
+          }),
+        ),
+      ),
   );
 
   it.effect("restarts a running terminal when the resolved provider environment changes", () =>

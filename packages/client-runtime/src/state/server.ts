@@ -1660,6 +1660,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:antigravity:export-account",
       tag: WS_METHODS.antigravityExportAccount,
     }),
+    scanClaudeCredentials: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:claude:scan-credentials",
+      tag: WS_METHODS.providerClaudeScanCredentials,
+    }),
+    adoptClaudeCredential: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:claude:adopt-credential",
+      tag: WS_METHODS.providerClaudeAdoptCredential,
+    }),
     chatGptHandoffState: createEnvironmentSubscriptionAtomFamily(runtime, {
       label: "environment-data:chatgpt:handoff",
       sensitiveInput: true,

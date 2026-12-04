@@ -258,3 +258,52 @@ export const AntigravityImportAccountInput = Schema.Struct({
   account: AntigravityAccount,
 });
 export type AntigravityImportAccountInput = typeof AntigravityImportAccountInput.Type;
+
+export const ClaudeCredentialSource = Schema.Literals(["default", "orca", "t3Shadow", "custom"]);
+export type ClaudeCredentialSource = typeof ClaudeCredentialSource.Type;
+
+export const ClaudeScannedAccount = Schema.Struct({
+  configDir: TrimmedNonEmptyString,
+  source: ClaudeCredentialSource,
+  label: TrimmedNonEmptyString,
+  email: Schema.NullOr(TrimmedNonEmptyString),
+  displayName: Schema.NullOr(TrimmedNonEmptyString),
+  orgId: Schema.NullOr(TrimmedNonEmptyString),
+  orgName: Schema.NullOr(TrimmedNonEmptyString),
+  planTier: Schema.NullOr(TrimmedNonEmptyString),
+  sharesDefaultProjects: Schema.Boolean,
+  hasCredential: Schema.Boolean,
+  matchedInstanceIds: Schema.Array(ProviderInstanceId),
+});
+export type ClaudeScannedAccount = typeof ClaudeScannedAccount.Type;
+
+export const ClaudeScanCredentialsInput = Schema.Struct({
+  extraConfigDir: Schema.optionalKey(TrimmedNonEmptyString),
+});
+export type ClaudeScanCredentialsInput = typeof ClaudeScanCredentialsInput.Type;
+
+export const ClaudeScanCredentialsResult = Schema.Struct({
+  accounts: Schema.Array(ClaudeScannedAccount),
+});
+export type ClaudeScanCredentialsResult = typeof ClaudeScanCredentialsResult.Type;
+
+export const ClaudeAdoptCredentialInput = Schema.Struct({
+  targetInstanceId: ProviderInstanceId,
+  sourceConfigDir: TrimmedNonEmptyString,
+});
+export type ClaudeAdoptCredentialInput = typeof ClaudeAdoptCredentialInput.Type;
+
+export const ClaudeAdoptCredentialResult = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  email: Schema.NullOr(TrimmedNonEmptyString),
+  backedUp: Schema.Boolean,
+});
+export type ClaudeAdoptCredentialResult = typeof ClaudeAdoptCredentialResult.Type;
+
+export function claudeInstanceConfigForScannedAccount(
+  account: Pick<ClaudeScannedAccount, "source" | "configDir">,
+): Record<string, unknown> {
+  return account.source === "default"
+    ? { homeMode: "direct" }
+    : { homePath: account.configDir, homeMode: "direct" };
+}
