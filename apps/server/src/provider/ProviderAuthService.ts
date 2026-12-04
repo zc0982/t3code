@@ -42,6 +42,10 @@ export class ProviderAuthService extends Context.Service<
     readonly exportAccount: (
       input: ProviderAuthTarget,
     ) => Effect.Effect<AntigravityAccount, ProviderSetupError>;
+    readonly adoptCredentials: (input: {
+      readonly instanceId: ProviderInstanceId;
+      readonly update: Effect.Effect<void, ProviderSetupError>;
+    }) => Effect.Effect<ProviderAuthState, ProviderSetupError>;
     readonly start: (
       input: ProviderAuthStartInput,
       ownerSessionId: string,
@@ -265,6 +269,24 @@ export const makeProviderAuthService = Effect.gen(function* () {
           detail: "This provider does not support account export.",
         });
       return yield* auth.exportAccount;
+    }),
+    adoptCredentials: Effect.fn("ProviderAuthService.adoptCredentials")(function (input) {
+      return credentialChanges.withPermit(
+        Effect.gen(function* () {
+          const auth = yield* getController(input.instanceId, "import");
+          yield* checkSharedBinding(input.instanceId, "start", auth);
+          if (!auth.adoptCredentials)
+            return yield* new ProviderSetupError({
+              instanceId: input.instanceId,
+              operation: "import",
+              detail: "This provider does not support adopting credentials.",
+            });
+          return yield* auth.adoptCredentials(
+            input.update,
+            stopSessions(input.instanceId, auth.credentialBinding),
+          );
+        }),
+      );
     }),
     start: Effect.fn("ProviderAuthService.start")(function* (input, ownerSessionId) {
       return yield* credentialChanges.withPermit(

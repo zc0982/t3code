@@ -1,4 +1,12 @@
-import { ClaudeSettings, ProviderDriverKind, type ServerProvider } from "@t3tools/contracts";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Digest would widen ClaudeDriverEnv across callers; only hashes a path prefix for macOS Keychain service names.
+import * as NodeCrypto from "node:crypto";
+
+import {
+  ClaudeSettings,
+  ProviderDriverKind,
+  ProviderSetupError,
+  type ServerProvider,
+} from "@t3tools/contracts";
 import * as Cache from "effect/Cache";
 import type * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -15,11 +23,13 @@ import * as Stream from "effect/Stream";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
+import type { ServerProviderDraft } from "@t3tools/provider-core/server/snapshotProbe";
 
 import { makeClaudeTextGeneration } from "../../textGeneration/ClaudeTextGeneration.ts";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as ServerConfig from "../../config.ts";
+import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import {
@@ -28,6 +38,8 @@ import {
   type ClaudeAdapterV2DriverEnv,
 } from "../../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import { ProviderDriverError } from "../Errors.ts";
+import { makeClaudeAuth } from "../ClaudeAuth.ts";
+import { resolveManagedClaudeHomeLayout } from "../ClaudeManagedHome.ts";
 import { claudeUsageReader } from "./claudeUsage.ts";
 import { makeClaudeScopedLimitNames, recordClaudeUsageResponse } from "../claudeUsageLimits.ts";
 import * as ClaudeResetCredits from "../claudeResetCredits.ts";
@@ -63,10 +75,15 @@ import {
 } from "@t3tools/provider-core/server/snapshotSettings";
 import {
   makeClaudeCapabilitiesCacheKey,
-  makeClaudeContinuationGroupKey,
+  makeClaudeEnvironment,
   mergeClaudeProcessEnvironment,
-  resolveClaudeHomePath,
 } from "./ClaudeHome.ts";
+import {
+  materializeClaudeShadowHome,
+  resolveCanonicalPath,
+  resolveClaudeContinuationKey,
+} from "./ClaudeHomeLayout.ts";
+import { hasExternalClaudeApiAuth, readClaudeSettingsEnv } from "./ClaudeSkills.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { makeClaudeMaintenanceResolution } from "./ClaudeMaintenance.ts";
 const decodeClaudeSettings = Schema.decodeSync(ClaudeSettings);
@@ -79,6 +96,15 @@ const withoutUsage = (capabilities: ClaudeCapabilitiesProbe): ClaudeCapabilities
   delete result.usage;
   return result;
 };
+
+const formatCredentialSignature = (
+  accountUuid: unknown,
+  organizationUuid: unknown,
+  hasCredentialsFile: boolean,
+): string =>
+  `${typeof accountUuid === "string" ? accountUuid : ""}\0${
+    typeof organizationUuid === "string" ? organizationUuid : ""
+  }\0${hasCredentialsFile ? "1" : "0"}`;
 
 export type ClaudeDriverEnv =
   | ClaudeAdapterV2DriverEnv
@@ -126,21 +152,66 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     const modelCatalog = catalogService
       .current(DRIVER_KIND)
       .pipe(Effect.map(resolveClaudeModelCatalog));
-    const processEnv = yield* mergeClaudeProcessEnvironment(
-      { ...config, enabled },
-      environment,
-      process.env,
-    );
     const fallbackContinuationIdentity = defaultProviderContinuationIdentity({
       driverKind: DRIVER_KIND,
       instanceId,
     });
     const homeDirectory = yield* HostProcess.HomeDirectory;
+    const hostPlatform = yield* HostProcess.Platform;
+    const hostEnvironment = yield* HostProcess.Environment;
+    const instanceEnvironment = yield* mergeProviderInstanceEnvironment(environment, {});
+    const homeLayout = yield* resolveManagedClaudeHomeLayout(stateDir, instanceId, config, {
+      instanceEnvironment,
+      hostEnvironment,
+    });
+    const defaultClaudeDir = path.resolve(path.join(homeDirectory, ".claude"));
+    const seedAccountConfigFrom =
+      homeLayout.sharedHomePath === defaultClaudeDir
+        ? path.join(homeDirectory, ".claude.json")
+        : path.join(homeLayout.sharedHomePath, ".claude.json");
+    const prepareShadowHome = materializeClaudeShadowHome(homeLayout, {
+      seedAccountConfigFrom,
+    });
+    const prepareHomeEffect = prepareShadowHome.pipe(
+      Effect.asVoid,
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+      Effect.mapError(
+        (cause) =>
+          new ProviderSetupError({
+            instanceId,
+            operation: "start",
+            detail: cause.message,
+            cause,
+          }),
+      ),
+    );
+    if (enabled) {
+      yield* prepareShadowHome.pipe(
+        Effect.mapError(
+          (cause) =>
+            new ProviderDriverError({
+              driver: DRIVER_KIND,
+              instanceId,
+              detail: cause.message,
+              cause,
+            }),
+        ),
+      );
+    }
     const effectiveConfig = {
       ...config,
       enabled,
       binaryPath: expandHomePath(config.binaryPath, homeDirectory),
+      homePath: homeLayout.effectiveHomePath ?? "",
+      shadowHomePath: homeLayout.mode === "authOverlay" ? (homeLayout.effectiveHomePath ?? "") : "",
     } satisfies ClaudeSettings;
+    const processEnv = yield* mergeClaudeProcessEnvironment(
+      effectiveConfig,
+      environment,
+      hostEnvironment,
+    );
+    const spawnEnv = yield* makeClaudeEnvironment(effectiveConfig, processEnv);
     const resolveMaintenance = yield* makeClaudeMaintenanceResolution({
       binaryPath: effectiveConfig.binaryPath,
       env: processEnv,
@@ -151,13 +222,45 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       Effect.provideService(Path.Path, path),
       Effect.provideService(HttpClient.HttpClient, httpClient),
     );
-    const continuationGroupKey = yield* makeClaudeContinuationGroupKey(effectiveConfig, processEnv);
-    const configDir = yield* resolveClaudeHomePath(effectiveConfig, processEnv);
+    const continuationGroupKey = yield* resolveClaudeContinuationKey(homeLayout.sharedHomePath);
+    const configDir = homeLayout.effectiveHomePath ?? homeLayout.sharedHomePath;
+    const usesConfiguredConfigDir =
+      homeLayout.effectiveHomePath !== undefined || Boolean(processEnv.CLAUDE_CONFIG_DIR?.trim());
     const accountConfigPath = yield* ClaudeResetCredits.claudeAccountConfigPath(
-      effectiveConfig.homePath.trim() || processEnv.CLAUDE_CONFIG_DIR?.trim()
-        ? configDir
-        : undefined,
+      usesConfiguredConfigDir ? configDir : undefined,
     );
+    const canonicalConfigDir = yield* resolveCanonicalPath(fileSystem, path, configDir);
+    const canonicalAccountConfigPath = yield* resolveCanonicalPath(
+      fileSystem,
+      path,
+      accountConfigPath,
+    );
+    const isDefaultHome =
+      homeLayout.mode === "direct" &&
+      homeLayout.effectiveHomePath === undefined &&
+      configDir === defaultClaudeDir;
+    const keychainService =
+      hostPlatform !== "darwin"
+        ? undefined
+        : isDefaultHome
+          ? "Claude Code-credentials"
+          : `Claude Code-credentials-${NodeCrypto.createHash("sha256").update(configDir).digest("hex").slice(0, 8)}`;
+    const accountKey =
+      hostPlatform === "darwin"
+        ? isDefaultHome
+          ? `default:${canonicalConfigDir}`
+          : `dir:${canonicalConfigDir}`
+        : `file:${canonicalConfigDir}`;
+    const settingsEnv = enabled
+      ? yield* readClaudeSettingsEnv(effectiveConfig, undefined, processEnv)
+      : {};
+    const mergedAuthEnv: Record<string, unknown> = { ...processEnv, ...settingsEnv };
+    const usesExternalApiAuth = hasExternalClaudeApiAuth(mergedAuthEnv);
+    const runtimePaths = {
+      homePath: homeLayout.sharedHomePath,
+      shadowHomePath:
+        homeLayout.mode === "authOverlay" ? (homeLayout.effectiveHomePath ?? null) : null,
+    };
     const stampIdentity = withInstanceIdentity({
       instanceId,
       driverKind: DRIVER_KIND,
@@ -165,12 +268,54 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       accentColor,
       continuationGroupKey,
     });
+    const stampSnapshot = (draft: ServerProviderDraft): ServerProvider => {
+      const stamped = stampIdentity(draft);
+      return {
+        ...stamped,
+        setup: { canAuthenticate: !usesExternalApiAuth, canInstall: false },
+        auth: {
+          ...stamped.auth,
+          canLogout: !usesExternalApiAuth,
+        },
+        runtimePaths,
+      };
+    };
+
+    const readCredentialSignature = Effect.gen(function* () {
+      const account = yield* ClaudeResetCredits.readClaudeOauthAccount(accountConfigPath);
+      const hasCredentialsFile =
+        hostPlatform === "darwin"
+          ? false
+          : yield* fileSystem.readFileString(path.join(configDir, ".credentials.json")).pipe(
+              Effect.map((raw) => {
+                try {
+                  const parsed = JSON.parse(raw) as { claudeAiOauth?: { accessToken?: unknown } };
+                  return (
+                    typeof parsed.claudeAiOauth?.accessToken === "string" &&
+                    parsed.claudeAiOauth.accessToken.length > 0
+                  );
+                } catch {
+                  return false;
+                }
+              }),
+              Effect.orElseSucceed(() => false),
+            );
+      return formatCredentialSignature(
+        account?.accountUuid,
+        account?.organizationUuid,
+        hasCredentialsFile,
+      );
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+    let lastSignature: string | undefined = enabled ? yield* readCredentialSignature : undefined;
 
     const scopedLimitNames = yield* makeClaudeScopedLimitNames;
     // The SDK's user source is the host's home, not a custom one; same rule as the adapter.
     const customHome =
       effectiveConfig.homePath.trim().length > 0 ||
-      processEnv.CLAUDE_CONFIG_DIR !== (yield* HostProcess.Environment).CLAUDE_CONFIG_DIR;
+      processEnv.CLAUDE_CONFIG_DIR !== hostEnvironment.CLAUDE_CONFIG_DIR;
     // Only a successful probe records routes, so a failed one never sends turns back to slugs
     // the backend rejects.
     const modelRoutes = yield* makeClaudeCodeModelRoutes(
@@ -194,7 +339,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         accentColor,
         environment,
         enabled,
-        config,
+        config: effectiveConfig,
       },
       {
         scopedLimitNames,
@@ -320,11 +465,20 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
             ),
           ),
           Effect.tap((provider) =>
-            provider.auth.status === "unauthenticated"
-              ? Cache.invalidateAll(capabilitiesProbeCache)
-              : Effect.void,
+            readCredentialSignature.pipe(
+              Effect.tap((signature) =>
+                Effect.sync(() => {
+                  lastSignature = signature;
+                }),
+              ),
+              Effect.andThen(
+                provider.auth.status === "unauthenticated"
+                  ? Cache.invalidateAll(capabilitiesProbeCache)
+                  : Effect.void,
+              ),
+            ),
           ),
-          Effect.map(stampIdentity),
+          Effect.map(stampSnapshot),
         ),
       ),
       // Disabled, failed version checks and interruption never reach the probe.
@@ -408,7 +562,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       initialSnapshot: (settings) =>
         modelCatalog.pipe(
           Effect.flatMap((catalog) => makePendingClaudeProvider(settings.provider, catalog)),
-          Effect.map(stampIdentity),
+          Effect.map(stampSnapshot),
         ),
       checkProvider,
       checkUsageLimits,
@@ -463,7 +617,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         if (!grantId || !current.version) return "noCredit" as const;
         const version = current.version;
         return yield* resetCreditCoordinator.redeem(
-          configDir,
+          accountKey,
           (requestId) =>
             ClaudeResetCredits.consumeClaudeResetCredit({
               configDir,
@@ -512,6 +666,63 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       ),
     );
 
+    const invalidateCapabilities = Ref.set(lastGoodCapabilities, undefined).pipe(
+      Effect.andThen(Cache.invalidateAll(capabilitiesProbeCache)),
+    );
+
+    const claudeAuth = usesExternalApiAuth
+      ? undefined
+      : yield* makeClaudeAuth({
+          instanceId,
+          binaryPath: effectiveConfig.binaryPath,
+          cwd: stateDir,
+          accountKey,
+          enabled,
+          environment: spawnEnv,
+          prepareHome: prepareHomeEffect,
+          invalidate: invalidateCapabilities,
+          onChanged: (signedIn) =>
+            invalidateCapabilities.pipe(
+              Effect.andThen(snapshot.refresh),
+              Effect.flatMap((provider) =>
+                !signedIn || provider.auth.status === "authenticated"
+                  ? Effect.void
+                  : Effect.fail(
+                      new ProviderSetupError({
+                        instanceId,
+                        operation: "start",
+                        detail: provider.message ?? "Claude did not confirm sign-in. Try again.",
+                      }),
+                    ),
+              ),
+            ),
+        });
+
+    if (effectiveConfig.enabled) {
+      const accountConfigDir = path.dirname(accountConfigPath);
+      const accountConfigName = path.basename(accountConfigPath);
+      const watchNames =
+        hostPlatform === "darwin"
+          ? new Set([accountConfigName])
+          : new Set([accountConfigName, ".credentials.json"]);
+      yield* fileSystem.watch(accountConfigDir).pipe(
+        Stream.filter((event) => watchNames.has(path.basename(event.path))),
+        Stream.debounce(Duration.millis(250)),
+        Stream.runForEach(() =>
+          Effect.gen(function* () {
+            const nextSignature = yield* readCredentialSignature;
+            if (nextSignature === lastSignature) return;
+            lastSignature = nextSignature;
+            yield* invalidateCapabilities;
+            yield* snapshot.refresh;
+          }).pipe(Effect.ignoreCause({ log: true })),
+        ),
+        Effect.catchReason("PlatformError", "NotFound", () => Effect.void),
+        Effect.ignoreCause({ log: true }),
+        Effect.forkScoped,
+      );
+    }
+
     return {
       instanceId,
       driverKind: DRIVER_KIND,
@@ -523,6 +734,18 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       accentColor,
       enabled,
       snapshot,
+      ...(claudeAuth === undefined ? {} : { auth: claudeAuth }),
+      claudeRuntime: {
+        layout: homeLayout,
+        configDir,
+        canonicalConfigDir,
+        isDefaultHome,
+        accountConfigPath,
+        canonicalAccountConfigPath,
+        keychainService,
+        usesExternalApiAuth,
+        prepareHome: prepareHomeEffect,
+      },
       invalidateCaches: Cache.invalidateAll(capabilitiesProbeCache),
       workspaceRescans: Stream.fromQueue(workspaceRescans),
       // Unreadable settings report no limit; the thread's own notice covers a refused mode.

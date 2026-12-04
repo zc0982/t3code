@@ -4,16 +4,20 @@ T3 Code drives your Claude Code installation, login, skills, and plugins. See [p
 
 ## Multiple accounts and presets
 
-Isolate separate Claude accounts or router presets with distinct `CLAUDE_CONFIG_DIR` directories:
+Add a second Claude account in **Settings → Providers** (or **Add Claude account** on mobile) in any of three ways:
+
+- **Automatic shadow home (recommended for new sign-ins)**: Leave both **CLAUDE_CONFIG_DIR path** and **Shadow home path** empty, then complete sign-in inside T3 Code with **Sign in** (**Claude subscription**, **Anthropic Console**, or **SSO**). During sign-in, T3 Code shows the sign-in link directly so you can either open it or copy it into any browser window/profile to finish authenticating. T3 Code isolates credentials and `.claude.json` in a per-account shadow folder while sharing sessions (`projects`), skills, plugins, `settings.json`, and `CLAUDE.md` with your main Claude directory.
+- **Scan existing local logins**: Click **Scan local accounts** in Claude settings (or **Scan existing logins** when adding a provider) to discover existing Claude folders on the machine (default `~/.claude`, Orca profiles, T3 shadow homes, or custom `CLAUDE_CONFIG_DIR` directories). Use **Add as account** to mount a folder directly with no token duplication, or **Switch this account** to replace an existing instance's credentials in place without restarting T3 Code (backing up existing credentials while preserving MCP OAuth logins and project settings).
+- **Custom config or shadow directories**: Point **CLAUDE_CONFIG_DIR path** at a separate folder (for example `~/.claude_personal`) or set an explicit **Shadow home path** to share `CLAUDE_CONFIG_DIR` state while isolating credentials. You can also sign in manually:
 
 ```bash
 mkdir -p ~/.claude_personal
 CLAUDE_CONFIG_DIR=~/.claude_personal claude auth login
 ```
 
-Add a second Claude instance in **Settings → Providers** (or **Add Claude account** on mobile) pointing **CLAUDE_CONFIG_DIR path** to `~/.claude_personal` (leave empty for the default directory). Always use `CLAUDE_CONFIG_DIR` rather than `HOME` so system keychain paths stay intact.
+Always use `CLAUDE_CONFIG_DIR` or **Shadow home path** rather than `HOME` so system keychain paths stay intact.
 
-- Existing threads can only switch between Claude instances sharing the same config directory.
+- Existing threads can switch mid-conversation between Claude instances whose session history (`projects`) resolves to the same directory (including default `~/.claude`, shadow homes, and profiles with symlinked `projects`).
 - Put API keys and endpoint overrides in **Environment variables** (not **Launch arguments**).
 - Paths in `--settings` and `--append-system-prompt-file` expand `~` to the server's home directory; other relative paths resolve from the thread's workspace.
 

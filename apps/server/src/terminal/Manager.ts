@@ -78,8 +78,9 @@ import * as SynchronizedRef from "effect/SynchronizedRef";
 import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import { resolveManagedClaudeHomeLayout } from "../provider/ClaudeManagedHome.ts";
+import { resolveClaudeHomeLayout } from "../provider/Drivers/ClaudeHomeLayout.ts";
 import { resolveCodexHomeLayout } from "../provider/Drivers/CodexHomeLayout.ts";
-import { makeClaudeEnvironment } from "../provider/Drivers/ClaudeHome.ts";
 import type { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { increment, terminalSessionsTotal } from "../observability/Metrics.ts";
@@ -1844,6 +1845,8 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
   readonly deriveProviderInstanceConfigMap: typeof deriveProviderInstanceConfigMap;
   readonly serverSettings: ServerSettings.ServerSettingsService["Service"];
   readonly path: Path.Path;
+  readonly stateDir?: string;
+  readonly hostEnvironment?: NodeJS.ProcessEnv;
   readonly rawProviderInstanceId: string;
   readonly env: Record<string, string> | undefined;
 }) {
@@ -1856,6 +1859,7 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
     return yield* new TerminalProviderInstanceNotFoundError({ providerInstanceId });
   }
 
+  const hostEnvironment = input.hostEnvironment ?? (yield* HostProcess.Environment);
   let resolved = yield* mergeProviderInstanceEnvironment(instance.environment, input.env ?? {});
   if (instance.driver === "codex") {
     const config = decodeCodexSettings(instance.config ?? {});
@@ -1869,9 +1873,19 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
   } else if (instance.driver === "claudeAgent") {
     const config = decodeClaudeSettings(instance.config ?? {});
     if (Option.isSome(config)) {
-      resolved = yield* makeClaudeEnvironment(config.value, resolved).pipe(
-        Effect.provideService(Path.Path, input.path),
-      );
+      const instanceEnvironment = yield* mergeProviderInstanceEnvironment(instance.environment, {});
+      const baseHostEnv: NodeJS.ProcessEnv = { ...hostEnvironment, ...input.env };
+      const layout = yield* (
+        input.stateDir !== undefined
+          ? resolveManagedClaudeHomeLayout(input.stateDir, providerInstanceId, config.value, {
+              instanceEnvironment,
+              hostEnvironment: baseHostEnv,
+            })
+          : resolveClaudeHomeLayout(config.value, resolved)
+      ).pipe(Effect.provideService(Path.Path, input.path));
+      if (layout.effectiveHomePath) {
+        resolved = { ...resolved, CLAUDE_CONFIG_DIR: layout.effectiveHomePath };
+      }
     }
   }
 
@@ -1884,12 +1898,14 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
 export const make = Effect.fn("TerminalManager.make")(function* (
   deriveConfigMap: typeof deriveProviderInstanceConfigMap,
 ) {
-  const { terminalLogsDir, providerStatusCacheDir, baseDir } = yield* ServerConfig.ServerConfig;
+  const { terminalLogsDir, providerStatusCacheDir, baseDir, stateDir } =
+    yield* ServerConfig.ServerConfig;
   const ptyAdapter = yield* PtyAdapter.PtyAdapter;
   const portDiscovery = yield* PortScanner.PortDiscovery;
   const nativeTelemetry = yield* NativeTelemetryClient.NativeTelemetryClient;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const path = yield* Path.Path;
+  const hostEnvironment = yield* HostProcess.Environment;
   const resolveProviderInstanceEnvironment = Effect.fn(
     "terminal.resolveProviderInstanceEnvironment",
   )((rawProviderInstanceId: string, env: Record<string, string> | undefined) =>
@@ -1897,6 +1913,8 @@ export const make = Effect.fn("TerminalManager.make")(function* (
       deriveProviderInstanceConfigMap: deriveConfigMap,
       serverSettings,
       path,
+      stateDir,
+      hostEnvironment,
       rawProviderInstanceId,
       env,
     }),

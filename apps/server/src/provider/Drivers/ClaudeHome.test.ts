@@ -74,16 +74,23 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
         const root = yield* fileSystem.realPath(yield* fileSystem.makeTempDirectoryScoped());
         const target = path.join(root, ".claude");
         const link = path.join(root, ".claude-second-account");
-        yield* fileSystem.makeDirectory(target);
+        const orcaHome = path.join(root, "orca-profile", "home");
+        yield* fileSystem.makeDirectory(path.join(target, "projects"), { recursive: true });
+        yield* fileSystem.makeDirectory(orcaHome, { recursive: true });
         yield* fileSystem.symlink(target, link);
+        yield* fileSystem.symlink(path.join(target, "projects"), path.join(orcaHome, "projects"));
 
         const direct = yield* makeClaudeContinuationGroupKey({ homePath: target });
         expect(yield* makeClaudeContinuationGroupKey({ homePath: link })).toBe(direct);
         expect(
           yield* makeClaudeContinuationGroupKey({ homePath: "" }, { CLAUDE_CONFIG_DIR: link }),
         ).toBe(direct);
+        expect(yield* makeClaudeContinuationGroupKey({ homePath: orcaHome })).toBe(direct);
         // The spawned process keeps the literal path, because Claude keys its login by that path.
         expect((yield* makeClaudeEnvironment({ homePath: link })).CLAUDE_CONFIG_DIR).toBe(link);
+        expect((yield* makeClaudeEnvironment({ homePath: orcaHome })).CLAUDE_CONFIG_DIR).toBe(
+          orcaHome,
+        );
       }).pipe(Effect.scoped),
     );
 

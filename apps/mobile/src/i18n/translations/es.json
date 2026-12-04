@@ -9299,27 +9299,49 @@
   "9b65a664cac0ff3b": "Carpeta de configuración predeterminada",
   "01b8416f538d6481": ["Opciones de ", ["account"]],
   "0ed4879986a0ea7c": ["Añadir cuenta de ", ["provider"]],
-  "b44ae3182f1aa316": [
-    "Usa una carpeta de configuración de ",
+  "e6b8e3d4488f8ae9": [
+    "Create an isolated ",
     ["provider"],
-    " que ya tenga la sesión iniciada en este servidor."
+    " account or point at an existing ",
+    ["provider"],
+    " folder on this server."
   ],
-  "f86c9de8d9bae612": [
-    "Apunta a una carpeta ",
-    ["variable"],
-    " en ",
+  "aae45e3cfd3c7377": ["Could not scan local ", ["provider"], " logins."],
+  "594dd5331b270a5a": ["Switch ", ["account"], "?"],
+  "5951f4a581021d52": [
+    "Copies the OAuth login from ",
+    ["path"],
+    " into ",
+    ["account"],
+    ", backs up existing credentials, and stops active threads using it. Add as account instead if you want full isolation."
+  ],
+  "17d92bc7d0d96b75": "Switch account",
+  "102b44546fbfc72e": ["Could not switch ", ["provider"], " credentials."],
+  "9d71d36e13e58f99": "Scan server logins",
+  "12f6e063618278e5": ["Discover signed-in ", ["provider"], " folders on ", ["environment"], "."],
+  "d022115eb94f49a8": [
+    "No signed-in ",
+    ["provider"],
+    " folders were found on ",
     ["environment"],
-    " donde ",
-    ["product"],
-    " ya tenga la sesión iniciada. Inicia sesión allí primero con la ",
-    ["cli"],
+    "."
+  ],
+  "200b118f02777c45": "Añadir",
+  "e169b445a1824e4a": "Switch",
+  "82f2ee01327c15bb": [
+    "Leave the folder blank to create a new isolated sign-in sharing sessions and settings, or enter an existing ",
+    ["variable"],
+    " path on ",
+    ["environment"],
     "."
   ],
   "9c239cd8bbce4799": "Nombre de la cuenta",
   "a68b246164e32833": "Nombre, p. ej., Trabajo",
   "58e26374ba52ebca": ["Carpeta de configuración de ", ["provider"]],
-  "4453bd64f3953ed4": ["Carpeta de configuración, p. ej., ", ["path"]],
-  "200b118f02777c45": "Añadir",
+  "12982d537924e4ee": ["Config folder (optional), e.g. ", ["path"]],
+  "c81076b7efd0d5d9": "Default",
+  "8922c3cb9a51da0e": "T3 shadow",
+  "f663efae3e0314e7": "Custom",
   "7fd64dbb5d3ef423": "Proveedor en la nube",
   "bd9f90b23eb90dc2": "Usar tu propia clave de API",
   "c64ab020a8d1c210": "Modelo",
@@ -9738,6 +9760,9 @@
   "5124470f73c12ee5": "URL final de localhost",
   "667cfc8bcb7590ba": "Abrir la página de inicio de sesión",
   "46537f0d9f731ba8": "No se pudo abrir la página de inicio de sesión.",
+  "898ed52092760fb8": "Copied sign-in link",
+  "21ed11c81a6d836a": "Copy sign-in link",
+  "d1ed830af3585884": "Could not copy the sign-in link.",
   "f40cc9d7837350f8": "Oculta el correo de la cuenta",
   "0adc7b8dee7ac46e": "Muestra el correo de la cuenta",
   "16bc6f6dc21e6167": "Selecciona un entorno conectado.",
@@ -10161,11 +10186,6 @@
     "% de error)"
   ],
   "1fb72ef67210fc7b": "Introduce un nombre para esta cuenta.",
-  "a51bc05af73b61af": [
-    "Introduce la carpeta de configuración de ",
-    ["provider"],
-    " con la que esta cuenta tiene la sesión iniciada."
-  ],
   "ac6e291d0364e865": [
     "No se pudieron comprobar las versiones (",
     ["status"],

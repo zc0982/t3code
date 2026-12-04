@@ -947,6 +947,76 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
       }),
     );
 
+    it.effect("deduplicates transcripts between a Claude shadow home and its shared home", () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const claudeHomePath = yield* makeTempDir("t3code-claude-shared-home-");
+        const claudeShadowPath = yield* makeTempDir("t3code-claude-shadow-home-");
+        const codexHomePath = yield* makeTempDir("t3code-codex-empty-");
+        const claudeWorkspace = yield* makeTempDir("t3code-workspace-claude-shadow-");
+
+        yield* writeTranscript({
+          filePath: path.join(claudeHomePath, "projects", "-shared", "session-1.jsonl"),
+          contents: claudeSessionLine(claudeWorkspace),
+          mtimeMs: Date.parse("2026-02-01T00:00:00.000Z"),
+        });
+
+        const result = yield* runScan({
+          claudeHomePath,
+          codexHomePath,
+          providerInstances: {
+            [ProviderInstanceId.make("claudeAgent_shadow")]: {
+              driver: ProviderDriverKind.make("claudeAgent"),
+              config: { homePath: claudeHomePath, shadowHomePath: claudeShadowPath },
+            },
+          },
+        });
+
+        const match = result.candidates.find((candidate) => candidate.path === claudeWorkspace);
+        expect(match).toBeDefined();
+        expect(match?.sources).toEqual(["claudeAgent"]);
+        expect(match?.threadCount).toBe(1);
+      }),
+    );
+
+    it.effect("deduplicates transcripts when two Claude homes share projects via symlink", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const claudeHomeA = yield* makeTempDir("t3code-claude-home-a-");
+        const claudeHomeB = yield* makeTempDir("t3code-claude-home-b-");
+        const codexHomePath = yield* makeTempDir("t3code-codex-empty-");
+        const claudeWorkspace = yield* makeTempDir("t3code-workspace-claude-shared-projects-");
+
+        yield* writeTranscript({
+          filePath: path.join(claudeHomeA, "projects", "-shared", "session-1.jsonl"),
+          contents: claudeSessionLine(claudeWorkspace),
+          mtimeMs: Date.parse("2026-02-01T00:00:00.000Z"),
+        });
+        yield* fs.symlink(path.join(claudeHomeA, "projects"), path.join(claudeHomeB, "projects"));
+
+        const result = yield* runScan({
+          claudeHomePath: claudeHomeA,
+          codexHomePath,
+          providerInstances: {
+            [ProviderInstanceId.make("claudeAgent_a")]: {
+              driver: ProviderDriverKind.make("claudeAgent"),
+              config: { homePath: claudeHomeA },
+            },
+            [ProviderInstanceId.make("claudeAgent_b")]: {
+              driver: ProviderDriverKind.make("claudeAgent"),
+              config: { homePath: claudeHomeB },
+            },
+          },
+        });
+
+        const match = result.candidates.find((candidate) => candidate.path === claudeWorkspace);
+        expect(match).toBeDefined();
+        expect(match?.sources).toEqual(["claudeAgent"]);
+        expect(match?.threadCount).toBe(1);
+      }),
+    );
+
     it.effect("does not scan provider instances disabled by the envelope or config", () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;

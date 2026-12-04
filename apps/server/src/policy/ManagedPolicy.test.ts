@@ -207,6 +207,8 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
         "config.binaryPath",
         "config.launchArgs",
         "config.homePath",
+        "config.shadowHomePath",
+        "config.homeMode",
         "environment",
       ]);
       assert.deepEqual(providers?.lockedInstanceFields?.[ProviderDriverKind.make("acpRegistry")], [

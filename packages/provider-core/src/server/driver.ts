@@ -9,6 +9,7 @@ import type {
   ResolvedProviderInstanceEnvironment,
   ProviderInstanceId,
   ProviderRuntimeModeLimit,
+  ProviderSetupError,
   ServerProvider,
   ServerProviderWorkspaceSnapshot,
 } from "@t3tools/contracts";
@@ -74,6 +75,21 @@ export interface ProviderInstance {
   readonly orchestrationAdapter: ProviderAdapter.ProviderAdapterV2["Service"];
   readonly textGeneration: ProviderTextGeneration;
   readonly auth?: ProviderAuthController;
+  readonly claudeRuntime?: {
+    readonly layout: {
+      readonly mode: "direct" | "authOverlay";
+      readonly sharedHomePath: string;
+      readonly effectiveHomePath: string | undefined;
+    };
+    readonly configDir: string;
+    readonly canonicalConfigDir: string;
+    readonly isDefaultHome: boolean;
+    readonly accountConfigPath: string;
+    readonly canonicalAccountConfigPath: string;
+    readonly keychainService: string | undefined;
+    readonly usesExternalApiAuth: boolean;
+    readonly prepareHome: Effect.Effect<void, ProviderSetupError>;
+  };
   readonly acpSessionManagement?: {
     readonly listSessions: (input: {
       readonly cwd: string;

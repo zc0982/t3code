@@ -18,7 +18,7 @@ import type {
 import { codexAuthHandoffUrl } from "@t3tools/shared/codexAuthHandoff";
 import { providerAuthReturnUrl } from "@t3tools/shared/providerAuthReturnUrl";
 import { isLoopbackHost } from "@t3tools/shared/preview";
-import { CheckIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
 import {
   Children,
   useEffect,
@@ -28,7 +28,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
+
+import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 
 import { ensureLocalApi } from "../../localApi";
 import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
@@ -340,6 +342,15 @@ function ManagedCodexSetup({
   const [awaitingProvider, setAwaitingProvider] = useState<"sign-in" | "handoff" | null>(null);
   const pendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const { copyToClipboard, isCopied } = useCopyToClipboard({
+    target: {
+      target: "ChatGPT sign-in link",
+      unavailableMessage: msg("Clipboard API is unavailable while copying ChatGPT sign-in link."),
+      failureMessage: msg("Failed to copy ChatGPT sign-in link to the clipboard."),
+    },
+    onCopy: () => setError(null),
+    onError: () => setError(gt`Could not copy the sign-in link.`),
+  });
   // The setup or sign-in this client started. Its follow-up steps (sign in
   // once the install lands, open the page once the flow waits) belong to it
   // alone, so Cancel, a new attempt, or unmounting abort them.
@@ -724,6 +735,36 @@ function ManagedCodexSetup({
   const callbackCompletion =
     !handoff && auth?.phase === "waiting" && url ? (
       <div className="flex w-full flex-col gap-3 text-xs leading-relaxed text-muted-foreground">
+        <div className="flex flex-col gap-1.5">
+          <span className="font-medium text-foreground">
+            <T>Sign-in link</T>
+          </span>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1">
+              <Input
+                aria-label={gt`Sign-in link`}
+                size="sm"
+                font="mono"
+                readOnly
+                value={url}
+                title={url}
+                onFocus={(event) => event.currentTarget.select()}
+                onClick={(event) => event.currentTarget.select()}
+              />
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pending || readOnly}
+              aria-label={isCopied ? gt`Sign-in link copied` : gt`Copy sign-in link`}
+              onClick={() => copyToClipboard(url, undefined)}
+            >
+              {isCopied ? <CheckIcon /> : <CopyIcon />}
+              {isCopied ? gt`Copied` : gt`Copy link`}
+            </Button>
+          </div>
+        </div>
         <p>
           <T>If sign-in doesn't return to T3 Code, paste the URL from the final localhost page.</T>
         </p>

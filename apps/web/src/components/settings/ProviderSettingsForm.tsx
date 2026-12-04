@@ -148,6 +148,12 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     msg("Custom Claude home and config directory. Keeps .claude.json and .claude separate."),
   ],
   [
+    "Account-specific Claude home. Keeps credentials and .claude.json separate while sharing sessions, skills, plugins, and settings from CLAUDE_CONFIG_DIR.",
+    msg(
+      "Account-specific Claude home. Keeps credentials and .claude.json separate while sharing sessions, skills, plugins, and settings from CLAUDE_CONFIG_DIR.",
+    ),
+  ],
+  [
     "Additional CLI arguments passed on session start.",
     msg("Additional CLI arguments passed on session start."),
   ],

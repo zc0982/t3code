@@ -532,3 +532,39 @@ it.effect("profile import stops owned sessions and gates access until credential
     );
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
+
+it.effect("exposes authorizationUrl alongside a terminal interaction", () =>
+  Effect.gen(function* () {
+    const started = yield* Deferred.make<void>();
+    const finish = yield* Deferred.make<void>();
+    const controller = yield* ProviderAuthFlow.make({
+      instanceId,
+      credentialBinding: { owner: "provider", key: "claude:terminal" },
+      methods: Effect.succeed([
+        { id: "claudeai", name: "Claude", description: null, type: "terminal" },
+      ]),
+      authenticate: (_, context) =>
+        Effect.gen(function* () {
+          yield* context.setInteraction(
+            { type: "terminal", id: "term", output: "Open URL", outputOffset: 0 },
+            () => Effect.void,
+            undefined,
+            { authorizationUrl: "https://claude.ai/oauth/authorize?code=1" },
+          );
+          yield* Deferred.succeed(started, undefined);
+          yield* Deferred.await(finish);
+        }),
+      logout: Effect.void,
+    });
+    yield* controller.start("owner");
+    yield* Deferred.await(started);
+    const waiting = yield* controller.subscribe("owner").pipe(
+      Stream.filter((state) => state.phase === "waiting"),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+    );
+    assert.strictEqual(waiting.interaction?.type, "terminal");
+    assert.strictEqual(waiting.authorizationUrl, "https://claude.ai/oauth/authorize?code=1");
+    yield* Deferred.succeed(finish, undefined);
+  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);

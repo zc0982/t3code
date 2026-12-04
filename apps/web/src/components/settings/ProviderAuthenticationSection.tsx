@@ -14,9 +14,9 @@ import type {
 } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { lazy, Suspense, useRef, useState } from "react";
-import { CopyIcon } from "lucide-react";
+import { CheckIcon, CopyIcon } from "lucide-react";
 
-import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
+import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { isWebUrl } from "../../browser/webUrl";
 import { ensureLocalApi } from "../../localApi";
 import { useEnvironmentQuery } from "../../state/query";
@@ -27,7 +27,6 @@ import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { SettingsRow } from "./settingsLayout";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const ProviderAuthTerminal = lazy(() => import("./ProviderAuthTerminal"));
 
@@ -56,12 +55,17 @@ export function ProviderAuthenticationSection({
   const [methodId, setMethodId] = useState("");
   const [draft, setDraft] = useState({ id: "", values: {} as Record<string, string> });
   const [error, setError] = useState<string | null>(null);
+  const [consentedDraftId, setConsentedDraftId] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const terminalQueue = useRef<ProviderAuthRespondInput[]>([]);
   const terminalSending = useRef(false);
   const auth = query.data;
   const interaction = auth?.interaction;
+  const url =
+    interaction?.type === "browser" || interaction?.type === "deviceCode"
+      ? interaction.url
+      : auth?.authorizationUrl;
   const active =
     auth?.phase === "starting" || auth?.phase === "waiting" || auth?.phase === "verifying";
   const signedIn =
@@ -89,7 +93,9 @@ export function ProviderAuthenticationSection({
           ? gt`Checking credentials and loading models…`
           : gt`Checking your account…`
         : interaction?.type === "terminal"
-          ? gt`Complete sign-in in the terminal below.`
+          ? url
+            ? gt`Copy or open the sign-in link below in your browser, then finish in the terminal if prompted.`
+            : gt`Complete sign-in in the terminal below.`
           : interaction?.type === "credentials"
             ? gt`Enter your credentials below.`
             : gt`Finish signing in in your browser.`
@@ -105,11 +111,25 @@ export function ProviderAuthenticationSection({
   const statusMessage = auth?.phase === "failed" ? auth.message : null;
   const disabled = readOnly || pending || query.error !== null || isDiscovering;
   const draftId = `${auth?.flowId ?? ""}:${interaction?.id ?? ""}`;
+  const requiresConsent = interaction?.type === "browser" && interaction.requiresConsent;
+  const awaitingConsent = requiresConsent && consentedDraftId !== draftId;
   const values = draft.id === draftId ? draft.values : {};
-  const url =
-    interaction?.type === "browser" || interaction?.type === "deviceCode"
-      ? interaction.url
-      : auth?.authorizationUrl;
+  const { copyToClipboard, isCopied } = useCopyToClipboard<boolean>({
+    target: {
+      target: "Provider sign-in link",
+      unavailableMessage: msg("Clipboard API is unavailable while copying Provider sign-in link."),
+      failureMessage: msg("Failed to copy Provider sign-in link to the clipboard."),
+    },
+    onCopy: (needsConsent) => {
+      setError(null);
+      if (needsConsent) {
+        void send({ type: "browser", action: "accept" }).then((accepted) => {
+          if (accepted) setConsentedDraftId(draftId);
+        });
+      }
+    },
+    onError: () => setError(gt`Could not copy the sign-in link.`),
+  });
 
   async function run(command: () => Promise<AtomCommandResult<unknown, unknown>>) {
     if (pendingRef.current) return false;
@@ -157,9 +177,12 @@ export function ProviderAuthenticationSection({
     const pending = requiresConsent && !window.desktopBridge ? window.open("", "_blank") : null;
     if (pending) pending.opener = null;
     try {
-      if (requiresConsent && !(await send({ type: "browser", action: "accept" }))) {
-        pending?.close();
-        return;
+      if (requiresConsent) {
+        if (!(await send({ type: "browser", action: "accept" }))) {
+          pending?.close();
+          return;
+        }
+        setConsentedDraftId(draftId);
       }
       if (pending) pending.location.href = url;
       else await ensureLocalApi().shell.openExternal(url);
@@ -230,51 +253,14 @@ export function ProviderAuthenticationSection({
             </Select>
           ) : null}
           {url ? (
-            <>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={disabled}
-                onClick={() => void openBrowser()}
-              >
-                <T>Open browser</T>
-              </Button>
-              <SharedTooltipTrigger
-                render={
-                  <Button
-                    aria-label={gt`Copy sign-in link`}
-                    size="icon-sm"
-                    variant="ghost-muted"
-                    disabled={disabled}
-                    onClick={() => {
-                      // Copy during the click to retain clipboard activation; consent must still be
-                      // recorded before use.
-                      const copied = writeTextToClipboard(url, {
-                        target: "Provider sign-in link",
-                        unavailableMessage: msg(
-                          "Clipboard API is unavailable while copying Provider sign-in link.",
-                        ),
-                        failureMessage: msg(
-                          "Failed to copy Provider sign-in link to the clipboard.",
-                        ),
-                      });
-                      void (async () => {
-                        await copied;
-                        if (interaction?.type === "browser" && interaction.requiresConsent)
-                          await send({ type: "browser", action: "accept" });
-                      })().catch(() => setError(gt`Could not copy the sign-in link.`));
-                    }}
-                  >
-                    <CopyIcon />
-                  </Button>
-                }
-                label={
-                  <>
-                    <T>Copy sign-in link</T>
-                  </>
-                }
-              />
-            </>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled}
+              onClick={() => void openBrowser()}
+            >
+              <T>Open browser</T>
+            </Button>
           ) : null}
           <>
             {needsExternalSetup && provider.setup?.documentationUrl ? (
@@ -353,13 +339,66 @@ export function ProviderAuthenticationSection({
         </div>
       }
     >
-      {interaction?.type === "terminal" ||
+      {url ||
+      interaction?.type === "terminal" ||
       interaction?.type === "credentials" ||
       interaction?.type === "deviceCode" ||
-      (url && (interaction?.type === "browser" ? interaction.acceptsCallback : !interaction)) ||
       error ||
       query.error ? (
         <>
+          {url ? (
+            <div className="grid gap-1.5 py-2 text-sm leading-normal">
+              {awaitingConsent ? (
+                <span className="font-medium text-foreground">
+                  <T>Sign-in link</T>
+                </span>
+              ) : (
+                <label
+                  htmlFor={`provider-signin-url-${instanceId}`}
+                  className="font-medium text-foreground"
+                >
+                  <T>Sign-in link</T>
+                </label>
+              )}
+              <p className="text-xs text-muted-foreground">
+                {awaitingConsent ? (
+                  <T>Confirm to copy or open this sign-in link in your browser.</T>
+                ) : (
+                  <T>
+                    Copy this link and open it manually in any browser window to complete sign-in.
+                  </T>
+                )}
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                {!awaitingConsent ? (
+                  <div className="min-w-0 flex-1">
+                    <Input
+                      id={`provider-signin-url-${instanceId}`}
+                      aria-label={gt`Sign-in link`}
+                      size="sm"
+                      font="mono"
+                      readOnly
+                      value={url}
+                      title={url}
+                      onFocus={(event) => event.currentTarget.select()}
+                      onClick={(event) => event.currentTarget.select()}
+                    />
+                  </div>
+                ) : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={disabled}
+                  aria-label={isCopied ? gt`Sign-in link copied` : gt`Copy sign-in link`}
+                  onClick={() => copyToClipboard(url, requiresConsent)}
+                >
+                  {isCopied ? <CheckIcon /> : <CopyIcon />}
+                  {isCopied ? gt`Copied` : gt`Copy link`}
+                </Button>
+              </div>
+            </div>
+          ) : null}
           {interaction?.type === "deviceCode" ? (
             <p className="py-2 text-sm text-muted-foreground">
               <T>

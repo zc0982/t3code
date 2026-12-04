@@ -71,6 +71,10 @@ import {
   ProviderInstallState,
   ProviderSetupError,
   ProviderSetupInput,
+  ClaudeScanCredentialsInput,
+  ClaudeScanCredentialsResult,
+  ClaudeAdoptCredentialInput,
+  ClaudeAdoptCredentialResult,
 } from "./providerSetup.ts";
 
 import {
@@ -556,6 +560,8 @@ export const WS_METHODS = {
   providerAuthRemoveMethod: "provider.auth.removeMethod",
   providerAuthLogout: "provider.auth.logout",
   providerAuthSubscribe: "provider.auth.subscribe",
+  providerClaudeScanCredentials: "provider.claude.scanCredentials",
+  providerClaudeAdoptCredential: "provider.claude.adoptCredential",
   providerInstallStart: "provider.install.start",
   providerInstallCancel: "provider.install.cancel",
   providerInstallSubscribe: "provider.install.subscribe",
@@ -936,6 +942,18 @@ const WsProviderAuthSubscribeRpc = Rpc.make(WS_METHODS.providerAuthSubscribe, {
   success: ProviderAuthState,
   error: ProviderSetupRpcError,
   stream: true,
+});
+
+const WsProviderClaudeScanCredentialsRpc = Rpc.make(WS_METHODS.providerClaudeScanCredentials, {
+  payload: ClaudeScanCredentialsInput,
+  success: ClaudeScanCredentialsResult,
+  error: ProviderSetupRpcError,
+});
+
+const WsProviderClaudeAdoptCredentialRpc = Rpc.make(WS_METHODS.providerClaudeAdoptCredential, {
+  payload: ClaudeAdoptCredentialInput,
+  success: ClaudeAdoptCredentialResult,
+  error: ProviderSetupRpcError,
 });
 
 const WsProviderInstallStartRpc = Rpc.make(WS_METHODS.providerInstallStart, {
@@ -2652,6 +2670,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsProviderAuthRemoveMethodRpc,
   WsProviderAuthLogoutRpc,
   WsProviderAuthSubscribeRpc,
+  WsProviderClaudeScanCredentialsRpc,
+  WsProviderClaudeAdoptCredentialRpc,
   WsProviderInstallStartRpc,
   WsProviderInstallCancelRpc,
   WsProviderInstallSubscribeRpc,

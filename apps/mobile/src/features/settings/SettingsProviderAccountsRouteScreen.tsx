@@ -9,12 +9,14 @@ import {
 import {
   AuthProvidersManageScope,
   isManagedDriverAllowed,
+  isManagedSettingPath,
   type ProviderAuthResponse,
   type ServerProvider,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
+import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { m } from "../../i18n/messages";
@@ -35,8 +37,14 @@ import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActi
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
-import { AddClaudeAccount, ClaudeAccount } from "./ClaudeAccounts";
-import { CLAUDE_DRIVER } from "./claude-accounts";
+import {
+  AddClaudeAccount,
+  ClaudeAccount,
+  ClaudeAccountForm,
+  ScanClaudeAccounts,
+  useProviderInstanceMutation,
+} from "./ClaudeAccounts";
+import { CLAUDE_DRIVER, claudeConfigDir, DEFAULT_CLAUDE_INSTANCE_ID } from "./claude-accounts";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
 
 export function SettingsProviderAccountsRouteScreen() {
@@ -92,7 +100,7 @@ function EnvironmentProviders({
   readonly providers: ReadonlyArray<ServerProvider>;
 }) {
   const accounts = providers.filter(canManageProvider);
-  // Claude has no in-app sign-in; each account is its own instance on a signed-in config folder.
+  // Render Claude instances without in-app sign-in (such as external API overrides) separately.
   const claudeAccounts = providers.filter(
     (provider) => provider.driver === CLAUDE_DRIVER && !canManageProvider(provider),
   );
@@ -118,7 +126,12 @@ function EnvironmentProviders({
       {claudeAccounts.map((provider) => (
         <ClaudeAccount key={provider.instanceId} environment={environment} provider={provider} />
       ))}
-      {canAddClaude ? <AddClaudeAccount environment={environment} /> : null}
+      {canAddClaude ? (
+        <>
+          <ScanClaudeAccounts environment={environment} providers={providers} />
+          <AddClaudeAccount environment={environment} />
+        </>
+      ) : null}
     </>
   );
 }
@@ -168,7 +181,34 @@ function ProviderAccount({
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [consentedDraftId, setConsentedDraftId] = useState<string | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the copied-link feedback timer on unmount
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+  const [editingClaude, setEditingClaude] = useState(false);
+  const {
+    run: runClaudeMutation,
+    pending: claudeMutationPending,
+    error: claudeMutationError,
+  } = useProviderInstanceMutation(environment);
   const [draft, setDraft] = useState({ id: "", values: {} as Record<string, string> });
+  const isClaude = provider.driver === CLAUDE_DRIVER;
+  const claudeInstance = isClaude
+    ? environment.serverConfig.settings.providerInstances[provider.instanceId]
+    : undefined;
+  const claudeConfigPath = isClaude ? claudeConfigDir(claudeInstance) : "";
+  const claudeManagedLocked = isManagedSettingPath(
+    environment.serverConfig.managedPolicy,
+    `providerInstances.${provider.instanceId}`,
+  );
+  const claudeEditable = isClaude && !claudeManagedLocked;
+  const claudeRemovable =
+    isClaude && provider.instanceId !== DEFAULT_CLAUDE_INSTANCE_ID && !claudeManagedLocked;
   const state = auth.data;
   const interaction = state?.interaction;
   const draftId = `${state?.flowId ?? ""}:${interaction?.id ?? ""}`;
@@ -193,7 +233,9 @@ function ProviderAccount({
     interaction?.type === "browser" || interaction?.type === "deviceCode"
       ? interaction.url
       : state?.authorizationUrl;
-  const disabled = pending || auth.error !== null || isDiscovering;
+  const requiresConsent = interaction?.type === "browser" && interaction.requiresConsent;
+  const awaitingConsent = requiresConsent && consentedDraftId !== draftId;
+  const disabled = pending || claudeMutationPending || auth.error !== null || isDiscovering;
   async function run(command: () => Promise<AtomCommandResult<unknown, unknown>>) {
     if (pendingRef.current) return false;
     pendingRef.current = true;
@@ -312,8 +354,26 @@ function ProviderAccount({
       ],
     );
   }
+  function removeClaudeAccount() {
+    Dialog.alert(
+      gt`Remove ${{ account: name }}?`,
+      gt`It leaves the model picker on ${{ environment: environment.label }}. The config folder and its sign-in stay on the server.`,
+      [
+        { text: gt`Cancel`, style: "cancel" },
+        {
+          text: gt`Remove`,
+          style: "destructive",
+          onPress: () => {
+            void runClaudeMutation({ operation: "remove", instanceId: provider.instanceId });
+          },
+        },
+      ],
+    );
+  }
   function onMenuAction(id: string) {
-    if (id === "signOut") signOut();
+    if (id === "edit") setEditingClaude(true);
+    else if (id === "remove") removeClaudeAccount();
+    else if (id === "signOut") signOut();
     // iOS keeps a disabled submenu's children selectable, so sign-in guards here too.
     else if (signInDisabled) return;
     else if (id.startsWith("remove:")) {
@@ -324,6 +384,19 @@ function ProviderAccount({
     } else if (id.startsWith("method:")) startSignIn(id.slice("method:".length));
     else if (id === "change") startSignIn();
   }
+  const claudeManageActions: MenuAction[] = [
+    ...(claudeEditable ? [{ id: "edit", title: gt`Edit`, image: "pencil" }] : []),
+    ...(claudeRemovable
+      ? [
+          {
+            id: "remove",
+            title: gt`Remove`,
+            image: "trash",
+            attributes: { destructive: true },
+          } satisfies MenuAction,
+        ]
+      : []),
+  ];
   const accountActions: MenuAction[] = [
     ...removeActions,
     ...(canSignIn
@@ -344,6 +417,7 @@ function ProviderAccount({
           },
         ]
       : []),
+    ...claudeManageActions,
     ...(canSignOut
       ? [
           {
@@ -390,33 +464,54 @@ function ProviderAccount({
     >
       <ControlPill icon="ellipsis" accessibilityLabel={gt`${{ provider: name }} account options`} />
     </Menu>
-  ) : canSignIn && !signedIn && methodActions.length > 1 && !signInDisabled ? (
-    <Menu
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={gt`Sign in to ${{ provider: name }}`}
-      title={gt`Sign in with`}
-      actions={[...methodActions, ...removeActions]}
-      onPressAction={({ nativeEvent }) => onMenuAction(nativeEvent.event)}
-    >
-      <ControlPill
-        variant="primary"
-        label={gt`Sign in`}
-        accessibilityLabel={gt`Sign in to ${{ provider: name }}`}
-      />
-    </Menu>
-  ) : canSignIn && !signedIn ? (
-    <ControlPill
-      variant="primary"
-      label={usesCredentials ? gt`Connect` : gt`Sign in`}
-      accessibilityLabel={
-        usesCredentials
-          ? gt`Connect to ${{ provider: name }}`
-          : gt`Sign in to ${{ provider: name }}`
-      }
-      disabled={signInDisabled}
-      onPress={() => startSignIn()}
-    />
+  ) : (canSignIn && !signedIn) ||
+    (!signedIn && claudeManageActions.length > 0 && !editingClaude) ? (
+    <View className="flex-row items-center gap-2">
+      {canSignIn && !signedIn && methodActions.length > 1 && !signInDisabled ? (
+        <Menu
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={gt`Sign in to ${{ provider: name }}`}
+          title={gt`Sign in with`}
+          actions={[...methodActions, ...removeActions]}
+          onPressAction={({ nativeEvent }) => onMenuAction(nativeEvent.event)}
+        >
+          <ControlPill
+            variant="primary"
+            label={gt`Sign in`}
+            accessibilityLabel={gt`Sign in to ${{ provider: name }}`}
+          />
+        </Menu>
+      ) : canSignIn && !signedIn ? (
+        <ControlPill
+          variant="primary"
+          label={usesCredentials ? gt`Connect` : gt`Sign in`}
+          accessibilityLabel={
+            usesCredentials
+              ? gt`Connect to ${{ provider: name }}`
+              : gt`Sign in to ${{ provider: name }}`
+          }
+          disabled={signInDisabled}
+          onPress={() => startSignIn()}
+        />
+      ) : null}
+      {!signedIn && claudeManageActions.length > 0 && !editingClaude ? (
+        <Menu
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={gt`${{ account: name }} options`}
+          title={name}
+          actions={claudeManageActions}
+          onPressAction={({ nativeEvent }) => onMenuAction(nativeEvent.event)}
+        >
+          <ControlPill
+            icon="ellipsis"
+            accessibilityLabel={gt`${{ account: name }} options`}
+            disabled={disabled}
+          />
+        </Menu>
+      ) : null}
+    </View>
   ) : null;
   return (
     <View className={divider ? "border-t border-border-subtle" : undefined}>
@@ -430,13 +525,34 @@ function ProviderAccount({
         <ProviderAccountSummary key={email} name={name} status={status} email={email} />
         {trailing}
       </View>
-      {interaction?.type === "deviceCode" ||
+      {editingClaude && isClaude ? (
+        <ClaudeAccountForm
+          environment={environment}
+          instanceId={provider.instanceId}
+          initial={{ name: claudeInstance?.displayName ?? "", configDir: claudeConfigPath }}
+          onDone={() => setEditingClaude(false)}
+        />
+      ) : claudeMutationError ? (
+        <Text accessibilityRole="alert" className="px-4 pb-3 text-danger-foreground">
+          {claudeMutationError}
+        </Text>
+      ) : null}
+      {url ||
+      interaction?.type === "deviceCode" ||
       interaction?.type === "terminal" ||
       interaction?.type === "credentials" ||
       showCallback ||
       error ||
       auth.error ? (
         <View className="gap-2 px-4 pb-3">
+          {url && !awaitingConsent ? (
+            <Text
+              selectable
+              className="rounded-lg border border-border-subtle px-3 py-2 font-mono text-xs text-foreground"
+            >
+              {url}
+            </Text>
+          ) : null}
           {interaction?.type === "deviceCode" ? (
             <Text selectable className="text-foreground">
               <T>
@@ -448,7 +564,10 @@ function ProviderAccount({
             <>
               <ScrollView className="max-h-64" nestedScrollEnabled>
                 <Text selectable className="font-mono text-sm text-foreground">
-                  {interaction.output.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")}
+                  {interaction.output.replace(
+                    /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]/g,
+                    "",
+                  )}
                 </Text>
               </ScrollView>
               {field("input", gt`Terminal response`, true)}
@@ -510,23 +629,49 @@ function ProviderAccount({
         </View>
       ) : null}
       {url ? (
-        <SettingsActionRow
-          icon="globe"
-          label={gt`Open sign-in page`}
-          disabled={disabled}
-          onPress={() => {
-            void (async () => {
-              if (
-                interaction?.type === "browser" &&
-                interaction.requiresConsent &&
-                !(await send({ type: "browser", action: "accept" }))
-              )
-                return;
-              if (!(await tryOpenExternalUrl(url, "provider-auth")))
-                setError(gt`Could not open the sign-in page.`);
-            })().catch(() => setError(gt`Could not open the sign-in page.`));
-          }}
-        />
+        <>
+          <SettingsActionRow
+            icon="globe"
+            label={gt`Open sign-in page`}
+            disabled={disabled}
+            onPress={() => {
+              void (async () => {
+                if (requiresConsent) {
+                  if (!(await send({ type: "browser", action: "accept" }))) return;
+                  setConsentedDraftId(draftId);
+                }
+                if (!(await tryOpenExternalUrl(url, "provider-auth")))
+                  setError(gt`Could not open the sign-in page.`);
+              })().catch(() => setError(gt`Could not open the sign-in page.`));
+            }}
+          />
+          <SettingsActionRow
+            icon={copiedUrl ? "checkmark" : "doc.on.doc"}
+            label={copiedUrl ? gt`Copied sign-in link` : gt`Copy sign-in link`}
+            disabled={disabled}
+            onPress={() => {
+              void (async () => {
+                if (requiresConsent) {
+                  if (!(await send({ type: "browser", action: "accept" }))) return;
+                  setConsentedDraftId(draftId);
+                }
+                const copied = await tryCopyTextWithHaptic(url, {
+                  target: "Provider sign-in link",
+                });
+                if (!copied) {
+                  setError(gt`Could not copy the sign-in link.`);
+                  return;
+                }
+                setCopiedUrl(true);
+                if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+                copiedTimerRef.current = setTimeout(() => {
+                  copiedTimerRef.current = null;
+                  setCopiedUrl(false);
+                }, 2000);
+              })().catch(() => setError(gt`Could not copy the sign-in link.`));
+            }}
+          />
+        </>
       ) : null}
     </View>
   );
