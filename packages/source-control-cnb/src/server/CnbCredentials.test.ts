@@ -53,10 +53,10 @@ function harness(options?: {
       }),
     ),
     Layer.provideMerge(fsLayer),
-    Layer.provide(Layer.succeed(HostProcess.Environment, options?.env ?? {})),
-    Layer.provide(Layer.succeed(HostProcess.HomeDirectory, options?.home ?? "/home/tester")),
-    Layer.provide(Layer.succeed(HostProcess.WorkingDirectory, "/server")),
-    Layer.provide(
+    Layer.provideMerge(Layer.succeed(HostProcess.Environment, options?.env ?? {})),
+    Layer.provideMerge(Layer.succeed(HostProcess.HomeDirectory, options?.home ?? "/home/tester")),
+    Layer.provideMerge(Layer.succeed(HostProcess.WorkingDirectory, "/server")),
+    Layer.provideMerge(
       Layer.succeed(
         SpawnExecutableResolution,
         options?.hasCli === false ? () => undefined : () => "/usr/local/bin/cnb",

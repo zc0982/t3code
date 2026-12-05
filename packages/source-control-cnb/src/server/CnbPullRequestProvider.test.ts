@@ -55,10 +55,10 @@ function makeHarness(
     Layer.provideMerge(TestSourceControlHost.layer()),
     Layer.provideMerge(FileSystem.layerNoop({})),
     Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
-    Layer.provide(Layer.succeed(HostProcess.Environment, { CNB_TOKEN: "tok" })),
-    Layer.provide(Layer.succeed(HostProcess.HomeDirectory, "/nonexistent-home")),
-    Layer.provide(Layer.succeed(HostProcess.WorkingDirectory, "/server")),
-    Layer.provide(Layer.succeed(SpawnExecutableResolution, () => undefined)),
+    Layer.provideMerge(Layer.succeed(HostProcess.Environment, { CNB_TOKEN: "tok" })),
+    Layer.provideMerge(Layer.succeed(HostProcess.HomeDirectory, "/nonexistent-home")),
+    Layer.provideMerge(Layer.succeed(HostProcess.WorkingDirectory, "/server")),
+    Layer.provideMerge(Layer.succeed(SpawnExecutableResolution, () => undefined)),
   );
 
   const runWithProvider = <A>(
