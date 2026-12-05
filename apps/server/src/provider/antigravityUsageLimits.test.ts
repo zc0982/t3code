@@ -256,7 +256,7 @@ describe("Antigravity usage limits", () => {
         });
         assert.deepStrictEqual(
           limits.windows.map((window) => window.id),
-          ["gemini-weekly", "gemini-5h", "3p-weekly"],
+          ["gemini-5h", "3p-weekly", "gemini-weekly"],
         );
         assert.isUndefined(limits.unavailable);
         assert.strictEqual(calls.length, 1);
@@ -324,12 +324,11 @@ describe("Antigravity usage limits", () => {
         expect(limits.unavailable).toBeUndefined();
         expect(limits.windows).toEqual([
           {
-            id: "gemini-weekly",
-            kind: "weekly",
-            label: "Gemini · Weekly",
-            usedPercent: expect.closeTo(56.72, 2),
-            resetsAt: "2026-12-08T06:54:52.000Z",
-            windowDurationMins: 10080,
+            id: "3p-5h",
+            kind: "session",
+            label: "Claude & GPT (shared) · 5-hour",
+            usedPercent: 0,
+            windowDurationMins: 300,
           },
           {
             id: "gemini-5h",
@@ -340,11 +339,12 @@ describe("Antigravity usage limits", () => {
             windowDurationMins: 300,
           },
           {
-            id: "3p-5h",
-            kind: "session",
-            label: "Claude & GPT (shared) · 5-hour",
-            usedPercent: 0,
-            windowDurationMins: 300,
+            id: "gemini-weekly",
+            kind: "weekly",
+            label: "Gemini · Weekly",
+            usedPercent: expect.closeTo(56.72, 2),
+            resetsAt: "2026-12-08T06:54:52.000Z",
+            windowDurationMins: 10080,
           },
         ]);
       }).pipe(Effect.scoped),
