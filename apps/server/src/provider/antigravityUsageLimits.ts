@@ -117,16 +117,29 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const platform = yield* HostProcess.Platform;
-  const acpDirectory = path.join(input.profileDirectory, "antigravity-acp");
-  // `agy usage` reads `<GEMINI_HOME>/antigravity-cli`, so a home of its own points that at the
-  // ACP runtime's sign-in. It has no config, so the CLI starts none of the user's MCP servers.
-  const usageHome = path.join(input.profileDirectory, "t3-usage");
-  const cliDirectory = path.join(usageHome, "antigravity-cli");
+  const acpDirectory = path.resolve(path.join(input.profileDirectory, "antigravity-acp"));
+  // `agy usage` reads `<home>/.gemini/antigravity-cli`, ignoring `GEMINI_HOME`. An isolated home
+  // points that at the ACP sign-in with an empty config so no user MCP servers start.
+  const usageHome = path.resolve(path.join(input.profileDirectory, "t3-usage"));
+  const geminiDirectory = path.join(usageHome, ".gemini");
+  const cliDirectory = path.join(geminiDirectory, "antigravity-cli");
+  const legacyCliDirectory = path.join(usageHome, "antigravity-cli");
 
   const linkSignIn = Effect.gen(function* () {
+    const legacyLink = yield* fs
+      .readLink(legacyCliDirectory)
+      .pipe(Effect.orElseSucceed(() => undefined));
+    if (legacyLink !== undefined) {
+      yield* fs.remove(legacyCliDirectory).pipe(Effect.ignore);
+    }
     const existing = yield* fs.readLink(cliDirectory).pipe(Effect.orElseSucceed(() => undefined));
-    if (existing === acpDirectory) return;
-    yield* fs.makeDirectory(usageHome, { recursive: true, mode: 0o700 });
+    if (
+      existing !== undefined &&
+      path.resolve(path.dirname(cliDirectory), existing) === acpDirectory
+    ) {
+      return;
+    }
+    yield* fs.makeDirectory(geminiDirectory, { recursive: true, mode: 0o700 });
     if (existing !== undefined) yield* fs.remove(cliDirectory);
     yield* Effect.tryPromise({
       try: () =>
@@ -153,7 +166,12 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       executablePath,
       ChildProcess.make(executablePath, USAGE_ARGS, {
         cwd: usageHome,
-        env: antigravityUsageEnvironment(input.environment, input.authMethod, usageHome),
+        env: antigravityUsageEnvironment(
+          input.environment,
+          input.authMethod,
+          usageHome,
+          geminiDirectory,
+        ),
         extendEnv: false,
         shell: false,
         stdin: "ignore",
@@ -185,7 +203,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         return makeUnavailableUsageLimits({
           checkedAt: DateTime.formatIso(yield* DateTime.now),
           reason: "probeFailed",
-          message: "Could not read Antigravity limits. Refresh provider status to retry.",
+          message: "Could not read Antigravity limits. Refresh limits to retry.",
         });
       }),
     ),

@@ -103,3 +103,46 @@ describe("UsageLimitsPooled next refill", () => {
     await expect.element(screen.getByText(/^↻ \+\d+%$/)).not.toBeInTheDocument();
   });
 });
+
+describe("UsageLimitsPooled on-demand refresh state", () => {
+  it("shows Checking… while refreshing an on-demand provider with no cached limits", async () => {
+    const antigravity: ServerProvider = {
+      ...managedChatGpt("antigravity", "Antigravity"),
+      driver: ProviderDriverKind.make("antigravity"),
+      supportsUsageLimits: true,
+      usageLimits: undefined,
+    };
+    const presentations = new Map([
+      [
+        EnvironmentId.make("desk"),
+        {
+          entry: { target: { label: "Desk" } },
+          serverConfig: { providers: [antigravity] },
+        },
+      ],
+    ]);
+    await using screen = await render(
+      <UsageLimitsPooled presentations={presentations} now={Date.parse(checkedAt)} refreshing />,
+    );
+
+    await expect.element(screen.getByText("Checking…")).toBeVisible();
+    await expect
+      .element(
+        screen.getByText("No provider on the selected environments reports subscription limits."),
+      )
+      .not.toBeInTheDocument();
+
+    await screen.rerender(
+      <UsageLimitsPooled
+        presentations={presentations}
+        now={Date.parse(checkedAt)}
+        refreshing={false}
+      />,
+    );
+    await expect
+      .element(
+        screen.getByText("No provider on the selected environments reports subscription limits."),
+      )
+      .toBeVisible();
+  });
+});

@@ -9526,6 +9526,7 @@
     ]
   ],
   "053874d81eaeaa89": "Limites de uso",
+  "5261e23d30fab800": "Atualizar limites",
   "3cf5edff32d8b019": "Dispensar limites de uso",
   "08f979c38ed4282d": ["Usando ", ["model"]],
   "895bec2dd692227a": [["provider"], " atingiu o limite de uso · renova ", ["time"]],
@@ -9535,6 +9536,8 @@
   "5050d02bde9c371f": "Alternar a visibilidade do rótulo da conta",
   "5c40f1cc9782862d": "Clique para revelar a conta",
   "e8077c880effb48e": "Clique para ocultar a conta",
+  "fc05a3512bf05489": "Verificando…",
+  "5e1740a9ffa604ba": "Nenhum limite informado.",
   "6df4c22a9ae17336": "Gerenciar uso",
   "afdcf9a76edcdcff": [["additions"], " adições, ", ["deletions"], " remoções"],
   "4c363d865e9f082e": "Escolha um projeto",
@@ -12990,7 +12993,6 @@
   "8330812e7b81f020": "O T3 Connect está ativado neste computador. Entre no app com a mesma conta.",
   "b625d6ba3be34a56": "Entre no T3 Connect aqui e depois no app com a mesma conta.",
   "2eb756ce7da7d95d": "Pronto",
-  "fc05a3512bf05489": "Verificando…",
   "8ea6b18a95b11d41": [
     "Execute",
     " ",
@@ -21668,7 +21670,6 @@
   "40093c0b46900f0d": "Trilha de navegação do uso",
   "5adbe01453656c71": "Período de uso",
   "8751a5e7387b6e20": "Métrica de uso",
-  "5261e23d30fab800": "Atualizar limites",
   "956bbf714c7aa12a": "Atualizar uso",
   "d2da9b34a4ad54f6": "Conecte um ambiente para ver os limites.",
   "7c77c69eb7aa0d05": "Conecte um ambiente para ver o uso.",

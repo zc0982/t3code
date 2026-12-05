@@ -9556,6 +9556,7 @@
     ]
   ],
   "053874d81eaeaa89": "Limites d’utilisation",
+  "5261e23d30fab800": "Actualiser les limites",
   "3cf5edff32d8b019": "Masquer les limites d’utilisation",
   "08f979c38ed4282d": ["Utilisation de ", ["model"]],
   "895bec2dd692227a": [["provider"], " a épuisé son quota · réinitialisation ", ["time"]],
@@ -9565,6 +9566,8 @@
   "5050d02bde9c371f": "Afficher/masquer le nom du compte",
   "5c40f1cc9782862d": "Cliquez pour afficher le compte",
   "e8077c880effb48e": "Cliquez pour masquer le compte",
+  "fc05a3512bf05489": "Vérification…",
+  "5e1740a9ffa604ba": "Aucune limite signalée.",
   "6df4c22a9ae17336": "Gérer l’utilisation",
   "afdcf9a76edcdcff": [["additions"], " ajouts, ", ["deletions"], " suppressions"],
   "4c363d865e9f082e": "Choisir un projet",
@@ -13028,7 +13031,6 @@
   "8330812e7b81f020": "T3 Connect est activé pour cet ordinateur. Connectez-vous à l’app avec le même compte.",
   "b625d6ba3be34a56": "Connectez-vous à T3 Connect ici, puis dans l’app avec le même compte.",
   "2eb756ce7da7d95d": "Prêt",
-  "fc05a3512bf05489": "Vérification…",
   "8ea6b18a95b11d41": [
     "Exécutez",
     " ",
@@ -21759,7 +21761,6 @@
   "40093c0b46900f0d": "Fil d’Ariane de l’utilisation",
   "5adbe01453656c71": "Période d’utilisation",
   "8751a5e7387b6e20": "Métrique d’utilisation",
-  "5261e23d30fab800": "Actualiser les limites",
   "956bbf714c7aa12a": "Actualiser l’utilisation",
   "d2da9b34a4ad54f6": "Connectez un environnement pour voir les limites.",
   "7c77c69eb7aa0d05": "Connectez un environnement pour voir l’utilisation.",

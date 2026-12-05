@@ -55,6 +55,7 @@ import {
 import type {
   EnvironmentId,
   MessageId,
+  ProviderInstanceId,
   RuntimeRequestId,
   ScopedThreadRef,
   ServerConfig as T3ServerConfig,
@@ -178,6 +179,7 @@ import {
   threadEnvironment,
 } from "../../state/threads";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { serverEnvironment } from "../../state/server";
 import { threadStreamHaptics } from "./threadStreamHaptics";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -1043,6 +1045,17 @@ function ThreadDetailBody(
     readonly threadKey: string;
     readonly now: number;
   } | null>(null);
+  const [usageLimitsRefreshState, setUsageLimitsRefreshState] = useState<{
+    readonly key: string;
+    readonly threadKey: string;
+    readonly token: symbol;
+  } | null>(null);
+  const canRefreshProviders = useAtomValue(
+    serverEnvironment.refreshProviders.permissionAtom(props.environmentId),
+  );
+  const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
+    reportFailure: false,
+  });
   // Approval/question identity invalidates quota: answering on any client resumes spending.
   const usageLimitsKey = [
     selectedThreadKey,
@@ -1053,6 +1066,27 @@ function ThreadDetailBody(
   if (usageLimitsPanel !== null && usageLimitsPanel.key !== usageLimitsKey) {
     setUsageLimitsPanel(null);
   }
+  if (usageLimitsRefreshState !== null && usageLimitsRefreshState.key !== usageLimitsKey) {
+    setUsageLimitsRefreshState(null);
+  }
+  const refreshUsageLimitsFor = async (
+    targetKey: string,
+    targetThreadKey: string,
+    instanceId: ProviderInstanceId,
+  ) => {
+    const token = Symbol();
+    setUsageLimitsRefreshState({ key: targetKey, threadKey: targetThreadKey, token });
+    await refreshProviders({
+      environmentId: props.environmentId,
+      input: { instanceId, limitsOnly: true },
+    });
+    setUsageLimitsRefreshState((current) =>
+      current !== null && current.token === token ? null : current,
+    );
+    setUsageLimitsPanel((current) =>
+      current !== null && current.key === targetKey ? { ...current, now: Date.now() } : current,
+    );
+  };
   const usageLimitsReport =
     usageLimitsPanel !== null && usageLimitsPanel.key === usageLimitsKey
       ? collectProviderUsageLimits(
@@ -1063,22 +1097,38 @@ function ThreadDetailBody(
           props.selectedThread.modelSelection.model,
         )
       : null;
-  const showUsageLimits = (report: UsageLimitsReport | null) =>
-    setUsageLimitsPanel(
-      report === null
-        ? null
-        : {
-            key: usageLimitsKey,
-            threadKey: selectedThreadKey,
-            now: Date.parse(report.createdAt),
-          },
-    );
-  const dismissUsageLimits = () => setUsageLimitsPanel(null);
+  const showUsageLimits = (report: UsageLimitsReport | null) => {
+    if (report === null) {
+      setUsageLimitsPanel(null);
+      setUsageLimitsRefreshState(null);
+      return;
+    }
+    setUsageLimitsPanel({
+      key: usageLimitsKey,
+      threadKey: selectedThreadKey,
+      now: Date.parse(report.createdAt),
+    });
+    if (canRefreshProviders) {
+      void refreshUsageLimitsFor(
+        usageLimitsKey,
+        selectedThreadKey,
+        props.selectedThread.modelSelection.instanceId,
+      );
+    }
+  };
+  const dismissUsageLimits = () => {
+    setUsageLimitsPanel(null);
+    setUsageLimitsRefreshState(null);
+  };
   // Late sends clear only their originating thread's limits panel.
-  const clearUsageLimitsFor = (threadKey: string) =>
+  const clearUsageLimitsFor = (threadKey: string) => {
     setUsageLimitsPanel((current) =>
       current !== null && current.threadKey === threadKey ? null : current,
     );
+    setUsageLimitsRefreshState((current) =>
+      current !== null && current.threadKey === threadKey ? null : current,
+    );
+  };
   const userInputToggled =
     userInputToggle !== null && userInputToggle.requestId === activeUserInputRequestId;
   const userInputCollapsed = userInputToggled && userInputToggle.collapsed;
@@ -1852,6 +1902,20 @@ function ThreadDetailBody(
                           report={usageLimitsReport}
                           environmentId={props.environmentId}
                           maxHeight={usageLimitsMaxHeight}
+                          refreshing={
+                            usageLimitsRefreshState !== null &&
+                            usageLimitsRefreshState.key === usageLimitsKey
+                          }
+                          onRefresh={
+                            canRefreshProviders
+                              ? () =>
+                                  void refreshUsageLimitsFor(
+                                    usageLimitsKey,
+                                    selectedThreadKey,
+                                    props.selectedThread.modelSelection.instanceId,
+                                  )
+                              : undefined
+                          }
                           onClose={dismissUsageLimits}
                         />
                       </Animated.View>

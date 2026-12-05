@@ -776,17 +776,19 @@ export const AntigravityDriver: ProviderDriver<
       };
     });
 
-    const usage = yield* makeAntigravityUsageProbe({
-      profileDirectory,
-      authMethod: auth.authMethod,
-      environment: processEnvironment,
-      // No runtime lease: a read that loses the runtime to an update fails and keeps the last limits.
-      resolveExecutable: installation.resolve(settings.binaryPath, processEnvironment),
-    }).pipe(
-      Effect.provideService(FileSystem.FileSystem, fileSystem),
-      Effect.provideService(Path.Path, path),
-      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-    );
+    const usage = antigravityAuthUsesBrowser(auth.authMethod)
+      ? yield* makeAntigravityUsageProbe({
+          profileDirectory,
+          authMethod: auth.authMethod,
+          environment: processEnvironment,
+          // No runtime lease: a read that loses the runtime to an update fails and keeps the last limits.
+          resolveExecutable: installation.resolve(settings.binaryPath, processEnvironment),
+        }).pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        )
+      : undefined;
     const provider = yield* makeAntigravityProvider(settings, {
       environment: processEnvironment,
       stampIdentity: classifyModels,
@@ -816,7 +818,7 @@ export const AntigravityDriver: ProviderDriver<
         ),
       ),
       probe,
-      probeUsage: usage.probe,
+      ...(usage ? { probeUsage: usage.probe } : {}),
       auth: { type: auth.authMethod, label: antigravityAuthLabel(auth.authMethod) },
       ...(rememberedRuntimeModes ? { rememberedRuntimeModes } : {}),
       rememberRuntimeModes: (modes) =>

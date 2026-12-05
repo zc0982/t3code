@@ -13,6 +13,7 @@ import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
 import { LimitWindows, ResetCredits } from "../usage/UsageLimits";
 import { ComposerBanner } from "./ComposerBanner";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
+import { RefreshIcon } from "../ui/refresh-icon";
 
 function accountLabel(account: UsageLimitsReport["accounts"][number]): string {
   if (!account.instanceId) return account.label;
@@ -53,12 +54,18 @@ export function usageLimitsBannerItem(
   environmentId: EnvironmentId,
   onDismiss: () => void,
   resolve: MessageResolver = m,
+  options?: {
+    readonly refreshing?: boolean | undefined;
+    readonly onRefresh?: (() => void) | undefined;
+  },
 ): ComposerBannerStackItem {
+  const refreshing = options?.refreshing === true;
+  const onRefresh = options?.onRefresh;
   const [first] = report.accounts;
   const single = report.accounts.length === 1 && first ? first : null;
   const summary = single ? (
     <AccountSummary account={single} />
-  ) : (
+  ) : report.accounts.length > 1 ? (
     resolve(
       msg`${plural(
         { count: report.accounts.length },
@@ -68,16 +75,38 @@ export function usageLimitsBannerItem(
         },
       )}`,
     )
-  );
+  ) : undefined;
   return {
     id,
     variant: "info",
     icon: <GaugeIcon />,
     title: resolve(msg("Usage limits")),
     description: summary,
+    ...(onRefresh
+      ? {
+          actions: (
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label={resolve(msg("Refresh limits"))}
+              aria-busy={refreshing}
+              disabled={refreshing}
+              onClick={onRefresh}
+            >
+              <RefreshIcon size="xs" refreshing={refreshing} />
+            </Button>
+          ),
+        }
+      : {}),
     dismissLabel: resolve(msg("Dismiss usage limits")),
     onDismiss,
-    children: <UsageLimitsBannerBody report={report} environmentId={environmentId} />,
+    children: (
+      <UsageLimitsBannerBody
+        report={report}
+        environmentId={environmentId}
+        refreshing={refreshing}
+      />
+    ),
   };
 }
 
@@ -132,15 +161,22 @@ export function modelFallbackBannerItem(
 function UsageLimitsBannerBody({
   report,
   environmentId,
+  refreshing = false,
 }: {
   readonly report: UsageLimitsReport;
   readonly environmentId: EnvironmentId;
+  readonly refreshing?: boolean | undefined;
 }) {
   const messages = useMessages();
   const now = Date.parse(report.createdAt);
   return (
     <ComposerBanner.Scroll>
       <ComposerBanner.Body className="flex flex-col gap-2 pt-1 pb-1.5 pe-2">
+        {report.accounts.length === 0 && report.notices.length === 0 ? (
+          <span className="text-xs text-muted-foreground">
+            {refreshing ? <T>Checking…</T> : <T>No limits reported.</T>}
+          </span>
+        ) : null}
         {report.accounts.map((account) => {
           const resetCreditInput =
             account.resetCreditInput ??

@@ -26,11 +26,12 @@ import {
   ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE,
   type AntigravityAuthConfig,
   type AntigravityProfile,
+  antigravityLoginResponse,
+  antigravityUsageEnvironment,
   buildAntigravityAcpSpawnInput,
   isAntigravitySignInRequiredError,
   makeAntigravityStderrHandler,
   makeAntigravityStdoutTransform,
-  antigravityLoginResponse,
   parseAntigravityAuthorizationUrl,
   prepareAntigravityProfile,
   resolveAntigravityInstanceDirectories,
@@ -158,6 +159,50 @@ describe("Antigravity process environment", () => {
       spawnFor({ authMethod: "oauth-personal", apiKey: "", gcpProject: "", gcpLocation: "" })
         .SSH_CONNECTION,
     ).toBe("127.0.0.1 0 127.0.0.1 0");
+  });
+
+  it("isolates home and credentials in antigravityUsageEnvironment without mutating baseEnv", () => {
+    const baseEnv: NodeJS.ProcessEnv = {
+      HOME: "/real/home",
+      home: "/alias/home",
+      USERPROFILE: "C:\\Users\\real",
+      UserProfile: "C:\\Users\\Alias",
+      HOMEDRIVE: "C:",
+      homedrive: "D:",
+      HOMEPATH: "\\Users\\real",
+      HomePath: "\\Users\\Alias",
+      PATH: "/usr/bin",
+      HTTPS_PROXY: "http://127.0.0.1:7890",
+      CUSTOM_VAR: "keep",
+      GEMINI_API_KEY: "secret",
+      GEMINI_HOME: "/shared-gemini-home",
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "0",
+    };
+    const original = { ...baseEnv };
+    const usageHome = "/t3/userdata/providers/antigravity/profile/t3-usage";
+    const geminiHome = "/t3/userdata/providers/antigravity/profile/t3-usage/.gemini";
+
+    const personal = antigravityUsageEnvironment(baseEnv, "oauth-personal", usageHome, geminiHome);
+    expect(baseEnv).toEqual(original);
+    expect(personal).toEqual({
+      PATH: "/usr/bin",
+      HTTPS_PROXY: "http://127.0.0.1:7890",
+      CUSTOM_VAR: "keep",
+      SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0",
+      HOME: usageHome,
+      USERPROFILE: usageHome,
+      GEMINI_HOME: geminiHome,
+      AGY_ACP_FORCE_FILE_STORAGE: "1",
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
+      AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+      ELECTRON_RUN_AS_NODE: "1",
+    });
+
+    const business = antigravityUsageEnvironment(baseEnv, "oauth-business", usageHome, geminiHome);
+    expect(business.SSH_CONNECTION).toBeUndefined();
+    expect(business.HOME).toBe(usageHome);
+    expect(business.USERPROFILE).toBe(usageHome);
+    expect(business.GEMINI_HOME).toBe(geminiHome);
   });
 
   it.effect("keeps accounts separate even when instance IDs differ only by case", () =>

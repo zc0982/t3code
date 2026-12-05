@@ -202,6 +202,8 @@ export function UsagePage() {
   const metric = preferences.metric;
   const showingLimits = metric === "limits";
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [autoRefreshLimitsCount, setAutoRefreshLimitsCount] = useState(0);
+  const isLimitsRefreshing = isRefreshing || autoRefreshLimitsCount > 0;
   const [limitsNow, setLimitsNow] = useState(() => Date.now());
   const refreshingRef = useRef(false);
   const modalActionsRef = useRef<DialogPrimitive.Root.Actions | null>(null);
@@ -271,7 +273,26 @@ export function UsagePage() {
           if (presentation.connection.phase === "connected" && presentation.serverConfig !== null) {
             return refreshUsageLimits(
               environmentId,
-              () => refreshProviders({ environmentId, input: { limitsOnly: true } }),
+              () => {
+                if (!automatic) {
+                  return refreshProviders({ environmentId, input: { limitsOnly: true } });
+                }
+                // Invoked asynchronously by refreshUsageLimits and skipped when throttled.
+                setAutoRefreshLimitsCount((count) => count + 1);
+                const finish = () => {
+                  setAutoRefreshLimitsCount((count) => Math.max(0, count - 1));
+                };
+                return refreshProviders({ environmentId, input: { limitsOnly: true } }).then(
+                  (result) => {
+                    finish();
+                    return result;
+                  },
+                  (error) => {
+                    finish();
+                    throw error;
+                  },
+                );
+              },
               automatic,
             );
           }
@@ -320,10 +341,11 @@ export function UsagePage() {
     if (showingLimits) {
       refreshingRef.current = true;
       setIsRefreshing(true);
-      void refreshLimits().finally(() => {
+      const finish = () => {
         refreshingRef.current = false;
         setIsRefreshing(false);
-      });
+      };
+      void refreshLimits().then(finish, finish);
       return;
     }
     const nextWindow = makeWindow(windowDays, undefined, isPast24Hours ? "hour" : "day");
@@ -353,7 +375,7 @@ export function UsagePage() {
       .map(([environmentId]) => environmentId),
   );
   const autoRefreshLimits = useEffectEvent(() => {
-    void refreshLimits(true);
+    void refreshLimits(true).catch(() => {});
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes provider limits from the server when the connected environment set changes
   useEffect(() => {
@@ -453,12 +475,15 @@ export function UsagePage() {
         <Button
           onClick={refreshWindow}
           aria-label={showingLimits ? gt`Refresh limits` : gt`Refresh usage`}
-          aria-busy={isRefreshing}
-          disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
+          aria-busy={showingLimits ? isLimitsRefreshing : isRefreshing}
+          disabled={
+            (showingLimits ? isLimitsRefreshing : isRefreshing) ||
+            (!showingLimits && !canReadDiagnostics)
+          }
           size="icon-sm"
           variant="ghost"
         >
-          <RefreshIcon size="sm" refreshing={isRefreshing} />
+          <RefreshIcon size="sm" refreshing={showingLimits ? isLimitsRefreshing : isRefreshing} />
         </Button>
       </div>
       <div className="ms-auto flex shrink-0 items-center justify-end gap-1 @4xl/usage-header:hidden">
@@ -510,12 +535,15 @@ export function UsagePage() {
         <Button
           onClick={refreshWindow}
           aria-label={showingLimits ? gt`Refresh limits` : gt`Refresh usage`}
-          aria-busy={isRefreshing}
-          disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
+          aria-busy={showingLimits ? isLimitsRefreshing : isRefreshing}
+          disabled={
+            (showingLimits ? isLimitsRefreshing : isRefreshing) ||
+            (!showingLimits && !canReadDiagnostics)
+          }
           size="icon-sm"
           variant="ghost"
         >
-          <RefreshIcon size="sm" refreshing={isRefreshing} />
+          <RefreshIcon size="sm" refreshing={showingLimits ? isLimitsRefreshing : isRefreshing} />
         </Button>
       </div>
     </div>
@@ -548,6 +576,7 @@ export function UsagePage() {
                 selectedEnvironmentIds={selectedEnvironmentIds}
                 hiddenProviders={hiddenProviders}
                 now={limitsNow}
+                refreshing={isLimitsRefreshing}
               />
             ) : shown === null ? (
               <UsageSkeleton />

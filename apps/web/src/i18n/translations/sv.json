@@ -9442,6 +9442,7 @@
     ]
   ],
   "053874d81eaeaa89": "Användningsgränser",
+  "5261e23d30fab800": "Uppdatera gränser",
   "3cf5edff32d8b019": "Stäng användningsgränser",
   "08f979c38ed4282d": ["Använder ", ["model"]],
   "895bec2dd692227a": [["provider"], " har slut på användning · återställs ", ["time"]],
@@ -9451,6 +9452,8 @@
   "5050d02bde9c371f": "Växla synlighet för kontoetikett",
   "5c40f1cc9782862d": "Klicka för att visa kontot",
   "e8077c880effb48e": "Klicka för att dölja kontot",
+  "fc05a3512bf05489": "Kontrollerar…",
+  "5e1740a9ffa604ba": "Inga gränser rapporterades.",
   "6df4c22a9ae17336": "Hantera användning",
   "afdcf9a76edcdcff": [["additions"], " tillägg, ", ["deletions"], " borttagningar"],
   "4c363d865e9f082e": "Välj ett projekt",
@@ -12896,7 +12899,6 @@
   "8330812e7b81f020": "T3 Connect är på för den här datorn. Logga in i appen med samma konto.",
   "b625d6ba3be34a56": "Logga in på T3 Connect här och sedan i appen med samma konto.",
   "2eb756ce7da7d95d": "Redo",
-  "fc05a3512bf05489": "Kontrollerar…",
   "8ea6b18a95b11d41": [
     "Kör",
     " ",
@@ -21535,7 +21537,6 @@
   "40093c0b46900f0d": "Sökväg i användning",
   "5adbe01453656c71": "Användningsperiod",
   "8751a5e7387b6e20": "Användningsmått",
-  "5261e23d30fab800": "Uppdatera gränser",
   "956bbf714c7aa12a": "Uppdatera användning",
   "d2da9b34a4ad54f6": "Anslut en miljö för att se gränser.",
   "7c77c69eb7aa0d05": "Anslut en miljö för att se användning.",
