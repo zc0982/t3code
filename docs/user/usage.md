@@ -39,7 +39,7 @@ Usage aggregates history across Codex, Claude Code, Grok Build, OpenCode, Antigr
   - **OpenCode**: OpenCode 2 servers with usage reporting show Go allowances and Console budgets for the connected workspace. Local servers can also report Go usage from a Go API key (`OPENCODE_API_KEY`).
   - **Grok Build**: Reports monthly Auto + API quotas via `CURSOR_AUTH_TOKEN` or default-endpoint sign-in/`CURSOR_API_KEY`.
   - **Muse Code**: Reports session/weekly limits after running in a thread (not persisted across restarts).
-  - **Antigravity**: Instances signed in with a Google account show Gemini and shared Claude/GPT weekly and 5-hour limits, read with the CLI's `agy usage` command. No message is sent and no quota is spent. Needs an agy CLI that has `agy usage`.
+  - **Antigravity**: Instances signed in with a Google account show Gemini and shared Claude/GPT weekly and 5-hour limits, checked on demand when you view or refresh limits using the CLI's `agy usage` command. No message is sent and no quota is spent. Needs an agy CLI that has `agy usage`.
   - Pure API-key accounts generally do not report subscription limits.
 - **Mobile widget**: Add the **Subscription usage** widget on iOS or Android to monitor Codex and Claude quotas from your home screen.
 

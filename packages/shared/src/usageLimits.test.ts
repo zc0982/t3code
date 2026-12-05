@@ -15,6 +15,7 @@ import {
   cursorUsageWindowDetails,
   collectProviderUsageLimits,
   hasProviderUsageLimits,
+  providersWithLimits,
   sameUsageLimitCommandCoverage,
   withUsageLimitsCommands,
   collectLimitAccounts,
@@ -1838,6 +1839,34 @@ describe("/usage-limits", () => {
     expect(withUsageLimitsCommands([unrelated], [down])[0]).toBe(unrelated);
     expect(hasProviderUsageLimits(unrelated.driver, [unrelated], [down])).toBe(false);
     expect(sameUsageLimitCommandCoverage([httpSource], [down])).toBe(true);
+  });
+
+  it("advertises and collects on-demand limits providers before limits are fetched", () => {
+    const lazy = provider({
+      driver: ProviderDriverKind.make("antigravity"),
+      instanceId: ProviderInstanceId.make("antigravity-lazy"),
+      supportsUsageLimits: true,
+    });
+    expect(providersWithLimits([lazy])).toEqual([]);
+    expect(hasProviderUsageLimits(lazy.driver, [lazy], [])).toBe(true);
+    expect(
+      withUsageLimitsCommands([lazy], [])[0]?.slashCommands.map((command) => command.name),
+    ).toEqual(["usage-limits"]);
+    expect(collectProviderUsageLimits(lazy.instanceId, [lazy], [], now)).toEqual({
+      createdAt: "2026-09-03T12:00:00.000Z",
+      accounts: [],
+      notices: [],
+    });
+
+    for (const excluded of [
+      { ...lazy, enabled: false },
+      { ...lazy, installed: false },
+      { ...lazy, availability: "unavailable" as const },
+    ]) {
+      expect(hasProviderUsageLimits(excluded.driver, [excluded], [])).toBe(false);
+      expect(withUsageLimitsCommands([excluded], [])[0]).toBe(excluded);
+      expect(collectProviderUsageLimits(excluded.instanceId, [excluded], [], now)).toBeNull();
+    }
   });
 });
 

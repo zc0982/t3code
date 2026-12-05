@@ -10445,6 +10445,7 @@
     ]
   ],
   "053874d81eaeaa89": "Limity użycia",
+  "5261e23d30fab800": "Odśwież limity",
   "3cf5edff32d8b019": "Zamknij limity użycia",
   "08f979c38ed4282d": ["Użycie ", ["model"]],
   "895bec2dd692227a": ["Wyczerpano użycie ", ["provider"], " · reset ", ["time"]],
@@ -10454,6 +10455,8 @@
   "5050d02bde9c371f": "Przełącz widoczność etykiety konta",
   "5c40f1cc9782862d": "Kliknij, aby pokazać konto",
   "e8077c880effb48e": "Kliknij, aby ukryć konto",
+  "fc05a3512bf05489": "Sprawdzanie…",
+  "5e1740a9ffa604ba": "Nie zgłoszono żadnych limitów.",
   "6df4c22a9ae17336": "Zarządzaj użyciem",
   "afdcf9a76edcdcff": [["additions"], " dodanych, ", ["deletions"], " usuniętych"],
   "4c363d865e9f082e": "Wybierz projekt",
@@ -14051,7 +14054,6 @@
   "8330812e7b81f020": "T3 Connect jest włączone dla tego komputera. Zaloguj się do aplikacji tym samym kontem.",
   "b625d6ba3be34a56": "Zaloguj się do T3 Connect tutaj, a następnie w aplikacji tym samym kontem.",
   "2eb756ce7da7d95d": "Gotowe",
-  "fc05a3512bf05489": "Sprawdzanie…",
   "8ea6b18a95b11d41": [
     "Uruchom",
     " ",
@@ -23245,7 +23247,6 @@
   "40093c0b46900f0d": "Okruszek użycia",
   "5adbe01453656c71": "Okres użycia",
   "8751a5e7387b6e20": "Metryka użycia",
-  "5261e23d30fab800": "Odśwież limity",
   "956bbf714c7aa12a": "Odśwież użycie",
   "d2da9b34a4ad54f6": "Połącz środowisko, aby zobaczyć limity.",
   "7c77c69eb7aa0d05": "Połącz środowisko, aby zobaczyć użycie.",

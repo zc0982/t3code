@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -129,6 +130,10 @@ const probeWith = Effect.fn("probeWith")(function* (input: {
   readonly stdout: string;
   readonly authMethod?: "oauth-personal" | "gemini-api-key";
   readonly signedIn?: boolean;
+  readonly environment?: NodeJS.ProcessEnv;
+  readonly beforeProbe?: (
+    profileDirectory: string,
+  ) => Effect.Effect<void, PlatformError.PlatformError>;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -136,11 +141,23 @@ const probeWith = Effect.fn("probeWith")(function* (input: {
   if (input.signedIn !== false) {
     yield* fs.makeDirectory(path.join(profileDirectory, "antigravity-acp"));
   }
+  if (input.beforeProbe) {
+    yield* input.beforeProbe(profileDirectory);
+  }
   const agy = fakeAgy(input.stdout);
   const { probe } = yield* makeAntigravityUsageProbe({
     profileDirectory,
     authMethod: input.authMethod ?? "oauth-personal",
-    environment: { GEMINI_API_KEY: "secret", AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "0", PATH: "/bin" },
+    environment: {
+      HOME: "/host/home",
+      UserProfile: "C:\\Users\\host",
+      HOMEDRIVE: "C:",
+      HOMEPATH: "\\Users\\host",
+      GEMINI_API_KEY: "secret",
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "0",
+      PATH: "/bin",
+      ...input.environment,
+    },
     resolveExecutable: Effect.succeed({ executablePath: "/opt/agy" }),
   }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, agy.spawner));
   return { limits: yield* probe, calls: agy.calls, profileDirectory };
@@ -159,14 +176,48 @@ it.layer(NodeServices.layer)("makeAntigravityUsageProbe", (it) => {
       assert.isUndefined(limits.unavailable);
       assert.strictEqual(calls.length, 1);
       assert.deepStrictEqual(calls[0]?.args, ["usage", "--json"]);
-      const usageHome = path.join(profileDirectory, "t3-usage");
-      assert.strictEqual(calls[0]?.env?.GEMINI_HOME, usageHome);
+      const usageHome = path.resolve(path.join(profileDirectory, "t3-usage"));
+      const geminiHome = path.join(usageHome, ".gemini");
+      const cliDirectory = path.join(geminiHome, "antigravity-cli");
+      assert.strictEqual(calls[0]?.env?.HOME, usageHome);
+      assert.strictEqual(calls[0]?.env?.USERPROFILE, usageHome);
+      assert.strictEqual(calls[0]?.env?.GEMINI_HOME, geminiHome);
+      assert.isUndefined(calls[0]?.env?.UserProfile);
+      assert.isUndefined(calls[0]?.env?.HOMEDRIVE);
+      assert.isUndefined(calls[0]?.env?.HOMEPATH);
       assert.isUndefined(calls[0]?.env?.GEMINI_API_KEY);
       assert.strictEqual(calls[0]?.env?.AGY_CLI_FORCE_FILE_TOKEN_STORAGE, "1");
       assert.strictEqual(
-        yield* fs.readLink(path.join(usageHome, "antigravity-cli")),
-        path.join(profileDirectory, "antigravity-acp"),
+        path.resolve(path.dirname(cliDirectory), yield* fs.readLink(cliDirectory)),
+        path.resolve(path.join(profileDirectory, "antigravity-acp")),
       );
+    }),
+  );
+
+  it.effect("cleans up a legacy usage symlink before linking under .gemini", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { limits, profileDirectory } = yield* probeWith({
+        stdout: usageAnswer(),
+        beforeProbe: Effect.fn("seedLegacySymlink")(function* (directory) {
+          const usageHome = path.join(directory, "t3-usage");
+          yield* fs.makeDirectory(usageHome, { recursive: true });
+          yield* fs.symlink(
+            path.join(directory, "antigravity-acp"),
+            path.join(usageHome, "antigravity-cli"),
+          );
+        }),
+      });
+      assert.isUndefined(limits.unavailable);
+      const usageHome = path.resolve(path.join(profileDirectory, "t3-usage"));
+      assert.isFalse(yield* fs.exists(path.join(usageHome, "antigravity-cli")));
+      const cliDirectory = path.join(usageHome, ".gemini", "antigravity-cli");
+      assert.strictEqual(
+        path.resolve(path.dirname(cliDirectory), yield* fs.readLink(cliDirectory)),
+        path.resolve(path.join(profileDirectory, "antigravity-acp")),
+      );
+      assert.isTrue(yield* fs.exists(path.join(profileDirectory, "antigravity-acp")));
     }),
   );
 

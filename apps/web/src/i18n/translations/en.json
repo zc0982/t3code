@@ -9331,6 +9331,7 @@
     ]
   ],
   "053874d81eaeaa89": "Usage limits",
+  "5261e23d30fab800": "Refresh limits",
   "3cf5edff32d8b019": "Dismiss usage limits",
   "08f979c38ed4282d": ["Using ", ["model"]],
   "895bec2dd692227a": [["provider"], " is out of usage · resets ", ["time"]],
@@ -9340,6 +9341,8 @@
   "5050d02bde9c371f": "Toggle account label visibility",
   "5c40f1cc9782862d": "Click to reveal account",
   "e8077c880effb48e": "Click to hide account",
+  "fc05a3512bf05489": "Checking…",
+  "5e1740a9ffa604ba": "No limits reported.",
   "6df4c22a9ae17336": "Manage usage",
   "afdcf9a76edcdcff": [["additions"], " additions, ", ["deletions"], " deletions"],
   "4c363d865e9f082e": "Choose a project",
@@ -12745,7 +12748,6 @@
   "8330812e7b81f020": "T3 Connect is on for this computer. Sign in to the app with the same account.",
   "b625d6ba3be34a56": "Sign in to T3 Connect here, then in the app with the same account.",
   "2eb756ce7da7d95d": "Ready",
-  "fc05a3512bf05489": "Checking…",
   "8ea6b18a95b11d41": [
     "Run",
     " ",
@@ -21373,7 +21375,6 @@
   "40093c0b46900f0d": "Usage breadcrumb",
   "5adbe01453656c71": "Usage period",
   "8751a5e7387b6e20": "Usage metric",
-  "5261e23d30fab800": "Refresh limits",
   "956bbf714c7aa12a": "Refresh usage",
   "d2da9b34a4ad54f6": "Connect an environment to see limits.",
   "7c77c69eb7aa0d05": "Connect an environment to see usage.",

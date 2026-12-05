@@ -1796,4 +1796,48 @@ describe("makeManagedServerProvider", () => {
         }),
       ).pipe(Effect.provide(layerAlwaysRunTest)),
   );
+
+  it.effect("clears cached usageLimits when enrichment publishes an unauthenticated snapshot", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const publish = yield* Deferred.make<(snapshot: ServerProvider) => Effect.Effect<void>>();
+        const provider = yield* makeManagedServerProvider<TestSettings>({
+          resolveMaintenance: () => Effect.succeed(maintenanceCapabilities),
+          getSettings: Effect.succeed({ enabled: true }),
+          streamSettings: Stream.empty,
+          haveSettingsChanged: () => false,
+          initialSnapshot: () => Effect.succeed(initialSnapshot),
+          checkProvider: Effect.succeed({
+            ...refreshedSnapshot,
+            auth: { status: "authenticated" },
+          }),
+          checkUsageLimits: Effect.succeed({
+            checkedAt: "2026-04-10T00:05:00.000Z",
+            windows: [{ id: "five_hour", kind: "session", label: "Session", usedPercent: 42 }],
+          }),
+          refreshOnInterval: false,
+          enrichSnapshot: ({ snapshot, publishSnapshot }) =>
+            Deferred.succeed(publish, (next) => publishSnapshot({ ...snapshot, ...next })),
+        });
+        yield* provider.streamChanges.pipe(Stream.take(1), Stream.runDrain);
+        yield* provider.refreshUsage!;
+        assert.isDefined((yield* provider.getSnapshot).usageLimits);
+        const signedOutPublished = yield* provider.streamChanges.pipe(
+          Stream.filter((snapshot) => snapshot.auth.status === "unauthenticated"),
+          Stream.take(1),
+          Stream.runCollect,
+          Effect.forkChild,
+        );
+        yield* Effect.yieldNow;
+        yield* (yield* Deferred.await(publish))({
+          ...refreshedSnapshot,
+          auth: { status: "unauthenticated" },
+          usageLimits: undefined,
+        });
+        const [published] = Array.from(yield* Fiber.join(signedOutPublished));
+        assert.isUndefined(published?.usageLimits);
+        assert.isUndefined((yield* provider.getSnapshot).usageLimits);
+      }),
+    ).pipe(Effect.provide(layerAlwaysRunTest)),
+  );
 });

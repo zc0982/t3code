@@ -171,6 +171,18 @@ export function providersWithLimits(
   );
 }
 
+function providersSupportingLimits(
+  providers: readonly ServerProvider[],
+): readonly ServerProvider[] {
+  return providers.filter(
+    (provider) =>
+      provider.enabled &&
+      provider.installed &&
+      isProviderAvailable(provider) &&
+      (provider.usageLimits !== undefined || provider.supportsUsageLimits === true),
+  );
+}
+
 export type LimitPresentations = ReadonlyMap<
   EnvironmentId,
   {
@@ -873,7 +885,7 @@ export function hasProviderUsageLimits(
   sources: UsageLimitSourceSnapshots,
 ): boolean {
   return (
-    providersWithLimits(providers).some((provider) => provider.driver === driver) ||
+    providersSupportingLimits(providers).some((provider) => provider.driver === driver) ||
     sources.some(
       (source) =>
         source.accounts.some((account) => account.driver === driver) || unreadableHub(source),
@@ -902,7 +914,7 @@ export function withUsageLimitsCommands(
   sources: UsageLimitSourceSnapshots,
 ): ServerProvider[] {
   const supportedDrivers = new Set([
-    ...providersWithLimits(providers).map((provider) => provider.driver),
+    ...providersSupportingLimits(providers).map((provider) => provider.driver),
     ...sources.flatMap((source) => source.accounts.map((account) => account.driver)),
   ]);
   const unreadableSource = sources.some(unreadableHub);

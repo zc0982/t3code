@@ -12,24 +12,53 @@ export function ComposerUsageLimits({
   environmentId,
   maxHeight,
   onClose,
+  refreshing = false,
+  onRefresh,
 }: {
   readonly report: UsageLimitsReport;
   readonly environmentId: EnvironmentId;
   readonly maxHeight: number;
   readonly onClose: () => void;
+  readonly refreshing?: boolean | undefined;
+  readonly onRefresh?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const now = Date.parse(report.createdAt);
-  const close = (
-    <Pressable
-      accessibilityLabel={gt`Dismiss usage limits`}
-      accessibilityRole="button"
-      hitSlop={12}
-      onPress={onClose}
-      className="-me-1 p-1 active:opacity-60"
-    >
-      <SymbolView name="xmark" size={14} tintColorClassName="accent-icon-muted" type="monochrome" />
-    </Pressable>
+  const actions = (
+    <View className="flex-row items-center gap-1">
+      {onRefresh ? (
+        <Pressable
+          accessibilityLabel={gt`Refresh limits`}
+          accessibilityRole="button"
+          accessibilityState={{ busy: refreshing, disabled: refreshing }}
+          disabled={refreshing}
+          hitSlop={12}
+          onPress={onRefresh}
+          className={refreshing ? "p-1 opacity-50" : "p-1 active:opacity-60"}
+        >
+          <SymbolView
+            name="arrow.clockwise"
+            size={14}
+            tintColorClassName="accent-icon-muted"
+            type="monochrome"
+          />
+        </Pressable>
+      ) : null}
+      <Pressable
+        accessibilityLabel={gt`Dismiss usage limits`}
+        accessibilityRole="button"
+        hitSlop={12}
+        onPress={onClose}
+        className="-me-1 p-1 active:opacity-60"
+      >
+        <SymbolView
+          name="xmark"
+          size={14}
+          tintColorClassName="accent-icon-muted"
+          type="monochrome"
+        />
+      </Pressable>
+    </View>
   );
   return (
     <View className="overflow-hidden rounded-[20px] border-continuous bg-card">
@@ -58,7 +87,7 @@ export function ComposerUsageLimits({
               detail={account.plan}
               limits={account.limits}
               now={now}
-              trailing={index === 0 ? close : undefined}
+              trailing={index === 0 ? actions : undefined}
               footer={
                 resetCreditInput && account.limits.resetCredits ? (
                   <ResetCredits
@@ -78,8 +107,13 @@ export function ComposerUsageLimits({
             <Text className="min-w-0 flex-1 text-base text-foreground">
               <T>Usage limits</T>
             </Text>
-            {close}
+            {actions}
           </View>
+        ) : null}
+        {report.accounts.length === 0 && report.notices.length === 0 ? (
+          <Text className="px-4 py-3 text-xs text-foreground-muted">
+            {refreshing ? <T>Checking…</T> : <T>No limits reported.</T>}
+          </Text>
         ) : null}
         {report.notices.map((notice) => (
           <Text

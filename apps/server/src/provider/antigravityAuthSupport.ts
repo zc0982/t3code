@@ -244,15 +244,24 @@ function antigravityEnvironment(
   };
 }
 
-/** `agy usage` reads the ACP runtime's sign-in through `geminiHome`, with no browser or ACP settings. */
+const usageRemovedEnvironmentKeys = new Set([
+  ...removedEnvironmentKeys,
+  "HOME",
+  "USERPROFILE",
+  "HOMEDRIVE",
+  "HOMEPATH",
+]);
+
+/** `agy usage` ignores `GEMINI_HOME` and reads `<home>/.gemini/antigravity-cli`, so isolate home too. */
 export function antigravityUsageEnvironment(
   baseEnv: NodeJS.ProcessEnv,
   authMethod: AntigravityAuthMethod,
+  usageHome: string,
   geminiHome: string,
 ): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(baseEnv)) {
-    if (!removedEnvironmentKeys.has(key.toUpperCase())) environment[key] = value;
+    if (!usageRemovedEnvironmentKeys.has(key.toUpperCase())) environment[key] = value;
   }
   return {
     ...environment,
@@ -260,6 +269,8 @@ export function antigravityUsageEnvironment(
     ...(authMethod === "oauth-personal"
       ? { SSH_CONNECTION: baseEnv.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0" }
       : {}),
+    HOME: usageHome,
+    USERPROFILE: usageHome,
     GEMINI_HOME: geminiHome,
     AGY_ACP_FORCE_FILE_STORAGE: "1",
     AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
