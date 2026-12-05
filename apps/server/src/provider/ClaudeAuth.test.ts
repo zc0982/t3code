@@ -113,10 +113,12 @@ function makeTestHarness(options?: {
         });
       }
       events.push("logout-spawned");
+      const exitCode = Effect.succeed(ChildProcessSpawner.ExitCode(options?.logoutExitCode ?? 0));
       return Effect.succeed(
         ChildProcessSpawner.makeHandle({
           pid: ChildProcessSpawner.ProcessId(4243),
-          exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(options?.logoutExitCode ?? 0)),
+          exitCode,
+          exitStatus: Effect.map(exitCode, (code) => ({ _tag: "Exited", code })),
           isRunning: Effect.succeed(false),
           kill: () => Effect.void,
           unref: Effect.succeed(Effect.void),

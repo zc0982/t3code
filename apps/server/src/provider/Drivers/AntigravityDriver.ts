@@ -781,8 +781,7 @@ export const AntigravityDriver: ProviderDriver<
           profileDirectory,
           authMethod: auth.authMethod,
           environment: processEnvironment,
-          // No runtime lease: a read that loses the runtime to an update fails and keeps the last limits.
-          resolveExecutable: installation.resolve(settings.binaryPath, processEnvironment),
+          executable: installation.acquire(settings.binaryPath, processEnvironment),
         }).pipe(
           Effect.provideService(FileSystem.FileSystem, fileSystem),
           Effect.provideService(Path.Path, path),
@@ -818,7 +817,7 @@ export const AntigravityDriver: ProviderDriver<
         ),
       ),
       probe,
-      ...(usage ? { probeUsage: usage.probe } : {}),
+      ...(usage ? { probeUsage: usage.probe, clearUsage: usage.clear } : {}),
       auth: { type: auth.authMethod, label: antigravityAuthLabel(auth.authMethod) },
       ...(rememberedRuntimeModes ? { rememberedRuntimeModes } : {}),
       rememberRuntimeModes: (modes) =>

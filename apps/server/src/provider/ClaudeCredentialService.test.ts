@@ -140,10 +140,12 @@ function makeCredentialTestHarness(options: {
       exitCode = 1;
     }
 
+    const handleExitCode = Effect.succeed(ChildProcessSpawner.ExitCode(exitCode));
     return Effect.succeed(
       ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(99_001),
-        exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(exitCode)),
+        exitCode: handleExitCode,
+        exitStatus: Effect.map(handleExitCode, (code) => ({ _tag: "Exited", code })),
         isRunning: Effect.succeed(false),
         kill: () => Effect.void,
         unref: Effect.succeed(Effect.void),
