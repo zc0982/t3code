@@ -137,7 +137,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.test != 'false' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -180,7 +180,8 @@ jobs:
             filters=()
             for package in $TEST_PACKAGES; do filters+=(--filter "$package"); done
           fi
-          vp run --parallel --concurrency-limit 4 "${filters[@]}" test
+          # 4-core ubuntu-24.04 runners starve slow tests like knip-check.test.ts at concurrency 4.
+          vp run --parallel --concurrency-limit 2 "${filters[@]}" test
 
   # Runs the pure-Node unit project only (skipping Chromium browser tests for a lighter gate).
   test_web:
