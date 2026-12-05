@@ -47,9 +47,9 @@ function makeLayer(
   return CnbApi.layer.pipe(
     Layer.provideMerge(credsLayer),
     Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
-    Layer.provide(Layer.succeed(HostProcess.Environment, env)),
-    Layer.provide(Layer.succeed(HostProcess.HomeDirectory, "/nonexistent-home")),
-    Layer.provide(Layer.succeed(SpawnExecutableResolution, () => undefined)),
+    Layer.provideMerge(Layer.succeed(HostProcess.Environment, env)),
+    Layer.provideMerge(Layer.succeed(HostProcess.HomeDirectory, "/nonexistent-home")),
+    Layer.provideMerge(Layer.succeed(SpawnExecutableResolution, () => undefined)),
   );
 }
 

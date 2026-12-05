@@ -76,10 +76,12 @@ function makeHarness(options?: {
     Layer.provideMerge(hostLayer),
     Layer.provideMerge(fsLayer),
     Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
-    Layer.provide(Layer.succeed(HostProcess.Environment, options?.env ?? { CNB_TOKEN: "tok" })),
-    Layer.provide(Layer.succeed(HostProcess.HomeDirectory, "/nonexistent-home")),
-    Layer.provide(Layer.succeed(HostProcess.WorkingDirectory, "/server")),
-    Layer.provide(
+    Layer.provideMerge(
+      Layer.succeed(HostProcess.Environment, options?.env ?? { CNB_TOKEN: "tok" }),
+    ),
+    Layer.provideMerge(Layer.succeed(HostProcess.HomeDirectory, "/nonexistent-home")),
+    Layer.provideMerge(Layer.succeed(HostProcess.WorkingDirectory, "/server")),
+    Layer.provideMerge(
       Layer.succeed(
         SpawnExecutableResolution,
         options?.hasCli === false ? () => undefined : () => "/usr/local/bin/cnb",
@@ -135,6 +137,7 @@ describe("CnbSourceControlProvider", () => {
       const discovery = yield* CnbSourceControlProvider.makeDiscovery;
       const item = yield* discovery.probe("/repo");
       assert.strictEqual(item.status, "available");
+      assert.isNull(Option.getOrNull(item.version));
       assert.strictEqual(item.auth.status, "unauthenticated");
       assert.deepStrictEqual(item.auth.accounts, [
         {
