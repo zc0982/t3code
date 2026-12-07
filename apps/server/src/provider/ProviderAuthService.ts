@@ -1,6 +1,7 @@
 import {
   ProviderSetupError,
   type AntigravityAccount,
+  type AntigravityScanLocalAccountsResult,
   type ChatGptReconnectProfile,
   type ChatGptTransferredProfile,
   type ProviderAuthRespondInput,
@@ -42,6 +43,12 @@ export class ProviderAuthService extends Context.Service<
     readonly exportAccount: (
       input: ProviderAuthTarget,
     ) => Effect.Effect<AntigravityAccount, ProviderSetupError>;
+    readonly scanLocalAccounts: (
+      input: ProviderAuthTarget,
+    ) => Effect.Effect<AntigravityScanLocalAccountsResult, ProviderSetupError>;
+    readonly importLocalAccount: (
+      input: ProviderAuthTarget & { accountId: string },
+    ) => Effect.Effect<ProviderAuthState, ProviderSetupError>;
     readonly adoptCredentials: (input: {
       readonly instanceId: ProviderInstanceId;
       readonly update: Effect.Effect<void, ProviderSetupError>;
@@ -269,6 +276,35 @@ export const makeProviderAuthService = Effect.gen(function* () {
           detail: "This provider does not support account export.",
         });
       return yield* auth.exportAccount;
+    }),
+    scanLocalAccounts: Effect.fn("ProviderAuthService.scanLocalAccounts")(function* (input) {
+      const auth = yield* getController(input.instanceId, "scan");
+      if (!auth.scanLocalAccounts)
+        return yield* new ProviderSetupError({
+          instanceId: input.instanceId,
+          operation: "scan",
+          detail: "This provider cannot find accounts on this machine.",
+        });
+      return { accounts: yield* auth.scanLocalAccounts };
+    }),
+    importLocalAccount: Effect.fn("ProviderAuthService.importLocalAccount")(function (input) {
+      return credentialChanges.withPermit(
+        Effect.gen(function* () {
+          const auth = yield* getController(input.instanceId, "import");
+          yield* checkSharedBinding(input.instanceId, "start", auth);
+          if (!auth.localAccount || !auth.importAccount)
+            return yield* new ProviderSetupError({
+              instanceId: input.instanceId,
+              operation: "import",
+              detail: "This provider cannot import accounts from this machine.",
+            });
+          const account = yield* auth.localAccount(input.accountId);
+          return yield* auth.importAccount(
+            account,
+            stopSessions(input.instanceId, auth.credentialBinding),
+          );
+        }),
+      );
     }),
     adoptCredentials: Effect.fn("ProviderAuthService.adoptCredentials")(function (input) {
       return credentialChanges.withPermit(

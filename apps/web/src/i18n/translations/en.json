@@ -22464,6 +22464,25 @@
   "836d623a95f26a71": "This file has no Antigravity account. Choose a file with an accounts list.",
   "bcbdb7dcef3b328a": "Export this Antigravity sign-in? Anyone with the file can use this Google account in Antigravity. Keep it private.",
   "2122232701009fb2": "Could not export the account. Try again.",
+  "744f4a43ce72c16b": "Google account without a saved email",
+  "5b6bdcc57b365f40": "Antigravity app and CLI",
+  "49e125059433b7be": "Editor integrations",
+  "46891ee35b7c5a35": "Could not look for accounts. Try again.",
+  "b547b1367bf08969": "Could not sign in with this account. Try again.",
+  "9b04a7c7b89d6b48": "Accounts on this machine",
+  "a47fb182fac24924": [
+    "Use a Google account already signed in to the Antigravity app, CLI, or an editor on ",
+    ["environment"],
+    "."
+  ],
+  "be477ff45a75501c": [
+    "No signed-in Antigravity accounts found on ",
+    ["environment"],
+    ". Sign in to the Antigravity app or CLI there first."
+  ],
+  "f7a68f856105a69f": "Scan again",
+  "59788ba45e2078fb": "Find accounts",
+  "73bcdc43b7e33b6f": "Use this account",
   "81e2aefff3c50ce5": "Account file",
   "2885abeb6920ad82": "Sign in from an exported account file, or export this sign-in to use it elsewhere.",
   "12815939d8dc4580": "Account to import",

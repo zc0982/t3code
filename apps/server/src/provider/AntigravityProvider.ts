@@ -246,6 +246,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
 ) {
   const usesCredentials =
     options.auth?.type === "gemini-api-key" || options.auth?.type === "agent-platform";
+  const canScanLocalAccounts = options.auth === undefined || options.auth.type === "oauth-personal";
   const signInMessage = usesCredentials
     ? `Connect with ${options.auth.label} to use Antigravity and load models.`
     : SIGN_IN_MESSAGE;
@@ -274,7 +275,11 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           : "Antigravity is disabled in T3 Code settings.",
       },
     }),
-    setup: { canAuthenticate: true, canInstall: true },
+    setup: {
+      canAuthenticate: true,
+      canInstall: true,
+      ...(canScanLocalAccounts ? { canScanLocalAccounts: true } : {}),
+    },
     supportsConversationRollback: true,
     supportsTextGeneration: false,
     ...(options.probeUsage ? { supportsUsageLimits: true } : {}),

@@ -41,11 +41,13 @@ export function AntigravityAccountTransfer({
   environmentLabel,
   instanceId,
   provider,
+  onImported,
 }: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
   readonly instanceId: ProviderInstanceId;
   readonly provider: ServerProvider;
+  readonly onImported?: () => void;
 }) {
   const gt = useGT();
   const commands = { reportFailure: false, reportDefect: false };
@@ -93,7 +95,10 @@ export function AntigravityAccountTransfer({
       () => importAccount({ environmentId, input: { instanceId, account } }),
       gt`Could not import the account. Try again.`,
     );
-    if (imported) setCandidates(null);
+    if (imported) {
+      setCandidates(null);
+      onImported?.();
+    }
   }
 
   async function chooseFile(event: ChangeEvent<HTMLInputElement>) {

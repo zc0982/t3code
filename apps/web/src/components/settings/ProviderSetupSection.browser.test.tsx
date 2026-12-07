@@ -24,11 +24,15 @@ const setup = vi.hoisted(() => ({
   startInstall: vi.fn(),
   cancelInstall: vi.fn(),
   removeInstall: vi.fn(),
+  scanLocalAccounts: vi.fn(),
+  importLocalAccount: vi.fn(),
   confirm: vi.fn(),
 }));
 
 vi.mock(import("../../state/server"), async (original) => {
   const actual = await original();
+  const { Atom } = await import("effect/reactivity");
+  const allowed = Atom.make(true);
   return {
     ...actual,
     serverEnvironment: {
@@ -43,6 +47,12 @@ vi.mock(import("../../state/server"), async (original) => {
       startProviderInstall: setup.startInstall as never,
       cancelProviderInstall: setup.cancelInstall as never,
       removeProviderInstallation: setup.removeInstall as never,
+      antigravityScanLocalAccounts: Object.assign(setup.scanLocalAccounts, {
+        permissionAtom: () => allowed,
+      }) as never,
+      antigravityImportLocalAccount: Object.assign(setup.importLocalAccount, {
+        permissionAtom: () => allowed,
+      }) as never,
     },
   };
 });
@@ -174,13 +184,45 @@ function resetSetup() {
     setup.startInstall,
     setup.cancelInstall,
     setup.removeInstall,
+    setup.importLocalAccount,
   ]) {
     command.mockReset().mockResolvedValue({ _tag: "Success", value: undefined });
   }
+  setup.scanLocalAccounts.mockReset().mockResolvedValue({
+    _tag: "Success",
+    value: {
+      accounts: [{ id: "app-1", source: "app", email: "user@example.com", current: true }],
+    },
+  });
   setup.confirm.mockReset().mockResolvedValue(false);
 }
 
 describe("Antigravity setup", () => {
+  it("gates local account scanning on server capability and clears stale current state", async () => {
+    resetSetup();
+    setup.auth = null;
+    await using screen = await renderSetup();
+    expect(screen.button("Find accounts")).toBeNull();
+
+    const capableProvider: ServerProvider = {
+      ...provider,
+      status: "ready",
+      auth: { status: "authenticated" },
+      setup: { canAuthenticate: true, canInstall: true, canScanLocalAccounts: true },
+    };
+    await screen.rerender(section({ provider: capableProvider }));
+    await screen.click("Find accounts");
+    expect(screen.occurrences("In use")).toBe(1);
+
+    setup.auth = authState({ phase: "idle", flowId: null, authorizationUrl: null });
+    await screen.rerender(
+      section({
+        provider: { ...capableProvider, status: "warning", auth: { status: "unauthenticated" } },
+      }),
+    );
+    expect(screen.occurrences("In use")).toBe(0);
+  });
+
   it("waits for verified auth after submitting a callback to the selected environment", async () => {
     resetSetup();
     const callbackUrl = "http://127.0.0.1:5555/?state=test-only&code=test-only";

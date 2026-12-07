@@ -25,6 +25,9 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Import replaces the stored sign-in; export reveals it.
   [WS_METHODS.antigravityImportAccount]: AuthProvidersManageScope,
   [WS_METHODS.antigravityExportAccount]: AuthProvidersManageScope,
+  // Scanning reads sign-ins stored on the server's machine.
+  [WS_METHODS.antigravityScanLocalAccounts]: AuthProvidersManageScope,
+  [WS_METHODS.antigravityImportLocalAccount]: AuthProvidersManageScope,
   // An MCP sign-in stores a credential for the agent, as an account sign-in does.
   [WS_METHODS.providerMcpSignInStart]: AuthProvidersManageScope,
   [WS_METHODS.mcpGatewaySignInStart]: AuthProvidersManageScope,
