@@ -97,6 +97,7 @@ import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/
 import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
 import { readProviderStatusCache, resolveProviderStatusCachePath } from "../providerStatusCache.ts";
 import { discoverAntigravitySkills, resolveAntigravityUserHome } from "./AntigravitySkills.ts";
+import { scanAntigravityLocalSignIns } from "../antigravityLocalSignIns.ts";
 
 const DRIVER = ProviderDriverKind.make("antigravity");
 const decodeSettings = Schema.decodeSync(AntigravitySettings);
@@ -224,8 +225,10 @@ export const AntigravityDriver: ProviderDriver<
     };
     const authConfigIssue = antigravityAuthConfigIssue(auth);
     const processEnvironment = yield* mergeProviderInstanceEnvironment(environment);
+    const hostPlatform = yield* HostProcess.Platform;
+    const hostArchitecture = yield* HostProcess.Architecture;
     const userHome = resolveAntigravityUserHome(
-      yield* HostProcess.Platform,
+      hostPlatform,
       processEnvironment,
       yield* HostProcess.HomeDirectory,
     );
@@ -691,6 +694,18 @@ export const AntigravityDriver: ProviderDriver<
         ),
     };
 
+    const localSignIns = scanAntigravityLocalSignIns({
+      platform: hostPlatform,
+      architecture: hostArchitecture,
+      userHome,
+      environment: processEnvironment,
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Effect.provideService(Digest.Digest, digest),
+    );
+
     const authFlow: AntigravityAuth = yield* makeAntigravityAuth({
       instanceId,
       makeRuntime: makeDisposableRuntime,
@@ -702,7 +717,7 @@ export const AntigravityDriver: ProviderDriver<
       onSignedOut: Effect.suspend(() => provider.onSignedOut),
       usesBrowser: antigravityAuthUsesBrowser(auth.authMethod),
       codeLogin,
-      ...(auth.authMethod === "oauth-personal" ? { signInFile } : {}),
+      ...(auth.authMethod === "oauth-personal" ? { signInFile, localSignIns } : {}),
     });
 
     // The probe must not spawn. The agent is a PyInstaller one-file bundle

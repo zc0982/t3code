@@ -88,6 +88,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.chatGptHandoffSubscribe]: AuthProvidersManageScope,
   [WS_METHODS.antigravityImportAccount]: AuthProvidersManageScope,
   [WS_METHODS.antigravityExportAccount]: AuthProvidersManageScope,
+  [WS_METHODS.antigravityScanLocalAccounts]: AuthProvidersManageScope,
+  [WS_METHODS.antigravityImportLocalAccount]: AuthProvidersManageScope,
   [WS_METHODS.providerAuthRespond]: AuthProvidersManageScope,
   [WS_METHODS.providerAuthCancel]: AuthProvidersManageScope,
   [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,

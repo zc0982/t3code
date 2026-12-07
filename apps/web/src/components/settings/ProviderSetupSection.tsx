@@ -24,6 +24,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { SettingsRow } from "./settingsLayout";
 import { AntigravityAccountTransfer } from "./AntigravityAccountTransfer";
+import { AntigravityLocalAccounts } from "./AntigravityLocalAccounts";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -130,6 +131,7 @@ function ProviderSetupActions({
   const [pendingLabel, setPendingLabel] = useState<string | null>(null);
   const pendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [externalImportCount, setExternalImportCount] = useState(0);
   const authActive =
     auth?.phase === "starting" || auth?.phase === "waiting" || auth?.phase === "verifying";
   const installActive =
@@ -141,6 +143,12 @@ function ProviderSetupActions({
     provider.installed || (!usesCustomBinary && installation?.installedVersion != null);
   const queryError = authQuery.error ?? installQuery.error;
   const actionsDisabled = pendingLabel !== null || queryError !== null;
+  const mayHoldSignIn = provider.auth.status !== "unauthenticated" || auth?.phase === "succeeded";
+  const authRevision = `${externalImportCount}:${auth?.flowId ?? ""}:${
+    auth?.phase === "succeeded" && auth.message !== "Imported Google account."
+      ? (auth.message ?? "succeeded")
+      : ""
+  }`;
   const installationStatusMessage =
     installation === null
       ? gt`Checking the Antigravity runtime.`
@@ -329,12 +337,27 @@ function ProviderSetupActions({
         readOnly={false}
       />
       {authMethod === "oauth-personal" ? (
-        <AntigravityAccountTransfer
-          environmentId={environmentId}
-          environmentLabel={environmentLabel}
-          instanceId={instanceId}
-          provider={provider}
-        />
+        <>
+          {provider.setup?.canScanLocalAccounts === true ? (
+            <AntigravityLocalAccounts
+              environmentId={environmentId}
+              environmentLabel={environmentLabel}
+              instanceId={instanceId}
+              provider={provider}
+              installed={installed}
+              busy={actionsDisabled || authActive || installActive}
+              mayHoldSignIn={mayHoldSignIn}
+              authRevision={authRevision}
+            />
+          ) : null}
+          <AntigravityAccountTransfer
+            environmentId={environmentId}
+            environmentLabel={environmentLabel}
+            instanceId={instanceId}
+            provider={provider}
+            onImported={() => setExternalImportCount((count) => count + 1)}
+          />
+        </>
       ) : null}
 
       {error || queryError ? (

@@ -1747,6 +1747,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:antigravity:export-account",
       tag: WS_METHODS.antigravityExportAccount,
     }),
+    antigravityScanLocalAccounts: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:antigravity:scan-local-accounts",
+      tag: WS_METHODS.antigravityScanLocalAccounts,
+    }),
+    antigravityImportLocalAccount: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:antigravity:import-local-account",
+      tag: WS_METHODS.antigravityImportLocalAccount,
+    }),
     scanClaudeCredentials: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:claude:scan-credentials",
       tag: WS_METHODS.providerClaudeScanCredentials,

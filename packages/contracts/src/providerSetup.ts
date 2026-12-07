@@ -259,6 +259,29 @@ export const AntigravityImportAccountInput = Schema.Struct({
 });
 export type AntigravityImportAccountInput = typeof AntigravityImportAccountInput.Type;
 
+/** Where Antigravity keeps a sign-in on its host: "app" is shared by the Antigravity app and CLI; "ide" by the VS Code-based Antigravity IDE; "acp" by editor integrations. */
+export const AntigravityLocalAccountSource = Schema.Literals(["app", "ide", "acp"]);
+export type AntigravityLocalAccountSource = typeof AntigravityLocalAccountSource.Type;
+/** A Google sign-in found on the server's machine; its credential never leaves the server. */
+export const AntigravityLocalAccount = Schema.Struct({
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+  /** Empty when the stored sign-in does not name its account. */
+  email: Schema.String.check(Schema.isMaxLength(320)),
+  source: AntigravityLocalAccountSource,
+  /** Already this instance's sign-in. */
+  current: Schema.Boolean,
+});
+export type AntigravityLocalAccount = typeof AntigravityLocalAccount.Type;
+export const AntigravityScanLocalAccountsResult = Schema.Struct({
+  accounts: ForwardCompatibleArray(AntigravityLocalAccount),
+});
+export type AntigravityScanLocalAccountsResult = typeof AntigravityScanLocalAccountsResult.Type;
+export const AntigravityImportLocalAccountInput = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  accountId: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+});
+export type AntigravityImportLocalAccountInput = typeof AntigravityImportLocalAccountInput.Type;
+
 export const ClaudeCredentialSource = Schema.Literals(["default", "orca", "t3Shadow", "custom"]);
 export type ClaudeCredentialSource = typeof ClaudeCredentialSource.Type;
 

@@ -1,5 +1,6 @@
 import type {
   AntigravityAccount,
+  AntigravityLocalAccount,
   ChatGptReconnectProfile,
   ChatGptTransferredProfile,
   ProviderAuthRespondInput,
@@ -24,6 +25,13 @@ export interface ProviderAuthController {
     stopSessions: Effect.Effect<void, ProviderSetupError>,
   ) => Effect.Effect<ProviderAuthState, ProviderSetupError>;
   readonly exportAccount?: Effect.Effect<AntigravityAccount, ProviderSetupError>;
+  /** Sign-ins other Antigravity apps stored on this machine, without their credentials. */
+  readonly scanLocalAccounts?: Effect.Effect<
+    ReadonlyArray<AntigravityLocalAccount>,
+    ProviderSetupError
+  >;
+  /** The credential behind a scanned account id, read again so a stale scan cannot import it. */
+  readonly localAccount?: (id: string) => Effect.Effect<AntigravityAccount, ProviderSetupError>;
   readonly adoptCredentials?: (
     update: Effect.Effect<void, ProviderSetupError>,
     stopSessions: Effect.Effect<void, ProviderSetupError>,

@@ -31,6 +31,10 @@ import {
   encodeAntigravityStoredSignIn,
 } from "./antigravityAccountFile.ts";
 import {
+  sanitizeAntigravityAccountEmail,
+  type AntigravityLocalSignIn,
+} from "./antigravityLocalSignIns.ts";
+import {
   forwardAntigravityCallback,
   validateAntigravityCallbackUrl,
 } from "./antigravityCallback.ts";
@@ -124,6 +128,8 @@ export interface AntigravityAuthOptions<
     /** Undefined removes the file. */
     readonly write: (contents: string | undefined) => Effect.Effect<void, ProviderSetupError>;
   };
+  /** Google sign-ins the Antigravity app, CLI, or editor integrations stored on this machine. */
+  readonly localSignIns?: Effect.Effect<ReadonlyArray<AntigravityLocalSignIn>>;
   /** Undefined when the runtime signs in through ACP `authenticate` and T3's browser helper. */
   readonly codeLogin?: (input: {
     readonly onAuthorizationUrl: (url: string) => Effect.Effect<void, AcpErrors.AcpError>;
@@ -613,10 +619,13 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
               operation = "auth";
             }),
           );
+          let hadPreviousSignIn = false;
+          let restoreFailure: ProviderSetupError | undefined;
           const result = yield* restore(
             Effect.gen(function* () {
               yield* stopSessions.pipe(Effect.ensuring(stopOwnedProcesses));
               const previous = yield* file.read;
+              hadPreviousSignIn = previous !== undefined;
               yield* file.write(encodeAntigravityStoredSignIn(account));
               yield* Effect.gen(function* () {
                 const runtime = yield* options.makeRuntime({});
@@ -630,20 +639,40 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
                   orElse: () => Effect.fail(setupError("import", NOT_RESPONDING_MESSAGE)),
                 }),
                 // A rejected account must not replace a sign-in that worked.
-                Effect.onError(() => file.write(previous).pipe(Effect.ignore)),
+                Effect.onError(() =>
+                  file.write(previous).pipe(
+                    Effect.catch((cause) =>
+                      Effect.gen(function* () {
+                        restoreFailure = cause;
+                        yield* options.onSignedOut;
+                      }),
+                    ),
+                  ),
+                ),
               );
             }),
           ).pipe(Effect.exit);
           const failure = Exit.isFailure(result)
             ? Option.getOrUndefined(Cause.findErrorOption(result.cause))
             : undefined;
-          const error =
+          const baseError =
             failure !== undefined && isSetupError(failure)
               ? failure
               : setupError(
                   "import",
                   "Antigravity could not sign in with this account. Its refresh token may be expired or revoked.",
                 );
+          const error =
+            restoreFailure !== undefined
+              ? new ProviderSetupError({
+                  instanceId: options.instanceId,
+                  operation: "import",
+                  detail: hadPreviousSignIn
+                    ? `${baseError.detail} The previous Google sign-in could not be restored; sign in again.`
+                    : `${baseError.detail} The rejected Google sign-in could not be removed.`,
+                  cause: restoreFailure,
+                })
+              : baseError;
           yield* lock.withPermits(1)(
             Effect.gen(function* () {
               operation = "idle";
@@ -678,6 +707,36 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
         );
       }
       return account;
+    }),
+    scanLocalAccounts: Effect.gen(function* () {
+      const file = options.signInFile;
+      if (!file || !options.localSignIns) {
+        return yield* setupError(
+          "scan",
+          "Finding accounts on this machine requires Google account sign-in.",
+        );
+      }
+      const stored = yield* file.read.pipe(Effect.orElseSucceed(() => undefined));
+      const current =
+        stored === undefined ? undefined : decodeAntigravityStoredSignIn(stored)?.refreshToken;
+      const found = yield* options.localSignIns;
+      return found.map(({ id, source, account }) => ({
+        id,
+        source,
+        email: sanitizeAntigravityAccountEmail(account.email, account.refreshToken),
+        current: account.refreshToken === current,
+      }));
+    }),
+    localAccount: Effect.fn("AntigravityAuth.localAccount")(function* (id: string) {
+      const found = options.localSignIns ? yield* options.localSignIns : [];
+      const signIn = found.find((candidate) => candidate.id === id);
+      if (!signIn) {
+        return yield* setupError(
+          "import",
+          "This account is no longer signed in on this machine. Scan again.",
+        );
+      }
+      return signIn.account;
     }),
     logout: Effect.fn("AntigravityAuth.logout")(function* (stopSessions) {
       const task = Effect.uninterruptibleMask((restore) =>

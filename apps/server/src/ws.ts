@@ -2951,6 +2951,9 @@ export const layerWsRpc = (
           subscribeChatGptHandoff(input, currentSessionId),
         [WS_METHODS.antigravityImportAccount]: (input) => providerAuth.importAccount(input),
         [WS_METHODS.antigravityExportAccount]: (input) => providerAuth.exportAccount(input),
+        [WS_METHODS.antigravityScanLocalAccounts]: (input) => providerAuth.scanLocalAccounts(input),
+        [WS_METHODS.antigravityImportLocalAccount]: (input) =>
+          providerAuth.importLocalAccount(input),
         [WS_METHODS.providerAuthCancel]: (input) => providerAuth.cancel(input, currentSessionId),
         [WS_METHODS.providerAuthRemoveMethod]: (input) => providerAuth.removeMethod(input),
         [WS_METHODS.providerAuthLogout]: (input) => providerAuth.logout(input),

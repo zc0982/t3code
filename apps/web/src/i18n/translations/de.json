@@ -22824,6 +22824,25 @@
   "836d623a95f26a71": "Diese Datei enthält kein Antigravity-Konto. Wähle eine Datei mit einer Kontenliste.",
   "bcbdb7dcef3b328a": "Diese Antigravity-Anmeldung exportieren? Wer die Datei hat, kann dieses Google-Konto in Antigravity verwenden. Halte sie geheim.",
   "2122232701009fb2": "Das Konto konnte nicht exportiert werden. Versuche es erneut.",
+  "744f4a43ce72c16b": "Google-Konto ohne gespeicherte E-Mail",
+  "5b6bdcc57b365f40": "Antigravity-App und CLI",
+  "49e125059433b7be": "Editor-Integrationen",
+  "46891ee35b7c5a35": "Konten konnten nicht gesucht werden. Versuche es erneut.",
+  "b547b1367bf08969": "Anmeldung mit diesem Konto fehlgeschlagen. Versuche es erneut.",
+  "9b04a7c7b89d6b48": "Konten auf diesem Gerät",
+  "a47fb182fac24924": [
+    "Verwende ein Google-Konto, das auf ",
+    ["environment"],
+    " bereits in der Antigravity-App, der CLI oder einem Editor angemeldet ist."
+  ],
+  "be477ff45a75501c": [
+    "Auf ",
+    ["environment"],
+    " wurden keine angemeldeten Antigravity-Konten gefunden. Melde dich dort zuerst in der Antigravity-App oder CLI an."
+  ],
+  "f7a68f856105a69f": "Erneut suchen",
+  "59788ba45e2078fb": "Konten suchen",
+  "73bcdc43b7e33b6f": "Dieses Konto verwenden",
   "81e2aefff3c50ce5": "Kontodatei",
   "2885abeb6920ad82": "Melde dich mit einer exportierten Kontodatei an oder exportiere diese Anmeldung, um sie anderswo zu verwenden.",
   "12815939d8dc4580": "Zu importierendes Konto",

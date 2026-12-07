@@ -15,6 +15,7 @@ import * as AcpErrors from "effect-acp/errors";
 import type * as AcpSchema from "effect-acp/compat";
 
 import { decodeAntigravityStoredSignIn } from "./antigravityAccountFile.ts";
+import type { AntigravityLocalSignIn } from "./antigravityLocalSignIns.ts";
 import {
   makeAntigravityAuth,
   type AntigravityAuth,
@@ -79,10 +80,15 @@ const makeHarness = Effect.fn("makeAuthTestHarness")(function* (
     readonly forwardCallback?: Effect.Effect<void, ProviderSetupError>;
     readonly codeLogin?: boolean;
     /** Present when the auth method stores a Google sign-in; `stored` is its initial contents. */
-    readonly signInFile?: { readonly stored: string | undefined };
+    readonly signInFile?: {
+      readonly stored: string | undefined;
+      readonly failRestore?: boolean;
+    };
+    readonly localSignIns?: ReadonlyArray<AntigravityLocalSignIn>;
   } = {},
 ) {
   let storedSignIn = options.signInFile?.stored;
+  let signInWrites = 0;
   const loginCodes: string[] = [];
   const loginCode = yield* Deferred.make<void>();
   const authenticated = yield* Deferred.make<void, AcpErrors.AcpError>();
@@ -160,13 +166,22 @@ const makeHarness = Effect.fn("makeAuthTestHarness")(function* (
           signInFile: {
             read: Effect.sync(() => storedSignIn),
             write: (contents: string | undefined) =>
-              Effect.sync(() => {
+              Effect.gen(function* () {
+                if (signInWrites > 0 && options.signInFile?.failRestore) {
+                  return yield* new ProviderSetupError({
+                    instanceId,
+                    operation: "import",
+                    detail: "Disk full.",
+                  });
+                }
+                signInWrites += 1;
                 events.push(contents === undefined ? "sign-in-remove" : "sign-in-write");
                 storedSignIn = contents;
               }),
           },
         }
       : {}),
+    ...(options.localSignIns ? { localSignIns: Effect.succeed(options.localSignIns) } : {}),
     codeLogin: ({ onAuthorizationUrl }) =>
       Effect.gen(function* () {
         if (!options.codeLogin) return undefined;
@@ -515,6 +530,33 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
     }),
   );
 
+  it.effect("clears auth state and reports restore failure when rollback write fails", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        signInFile: { stored: previousSignIn, failRestore: true },
+      });
+      yield* Deferred.fail(
+        harness.authenticated,
+        new AcpErrors.AcpRequestError({
+          code: -32000,
+          errorMessage: "Authentication required",
+          method: "session/new",
+        }),
+      );
+
+      const result = yield* harness.auth.controller.importAccount!(
+        importedAccount,
+        Effect.void,
+      ).pipe(Effect.flip);
+
+      assert.include(result.detail, "previous Google sign-in could not be restored");
+      assert.includeMembers(harness.events, ["sign-in-write", "catalog-cleared"]);
+      assert.deepEqual(harness.catalog(), []);
+      const state = yield* phase(harness.auth, "failed");
+      assert.equal(state.message, result.detail);
+    }),
+  );
+
   it.effect("removes a rejected first import instead of leaving an unusable sign-in", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness({ signInFile: { stored: undefined } });
@@ -551,6 +593,39 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
         const failure = yield* other.auth.controller.exportAccount!.pipe(Effect.flip);
         assert.include(failure.detail, "no Google account sign-in");
       }
+    }),
+  );
+
+  it.effect("lists accounts on this machine without credentials and resolves one by id", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        signInFile: { stored: previousSignIn },
+        localSignIns: [
+          {
+            id: "app-id",
+            source: "app",
+            account: { email: "previous@example.com", refreshToken: "previous-refresh-token" },
+          },
+          { id: "acp-id", source: "acp", account: { email: "", refreshToken: "acp-token" } },
+          {
+            id: "leaked-id",
+            source: "app",
+            account: { email: "secret-refresh-token", refreshToken: "secret-refresh-token" },
+          },
+        ],
+      });
+
+      assert.deepEqual(yield* harness.auth.controller.scanLocalAccounts!, [
+        { id: "app-id", source: "app", email: "previous@example.com", current: true },
+        { id: "acp-id", source: "acp", email: "", current: false },
+        { id: "leaked-id", source: "app", email: "", current: false },
+      ]);
+      assert.deepEqual(yield* harness.auth.controller.localAccount!("acp-id"), {
+        email: "",
+        refreshToken: "acp-token",
+      });
+      const stale = yield* harness.auth.controller.localAccount!("gone").pipe(Effect.flip);
+      assert.include(stale.detail, "no longer signed in on this machine");
     }),
   );
 
