@@ -15,7 +15,6 @@ import { environmentCacheSize } from "../../connection/cache.ts";
 import { openUrl, t3Platform } from "../../platform/native.ts";
 import { clearEnvironmentCaches } from "../../state/clientCache.ts";
 import { environmentCatalog, environmentPresentations } from "../../state/environments.ts";
-import { preferencesAtom, savePreferences } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Button } from "../../ui/Button.tsx";
@@ -514,7 +513,6 @@ function CrashRow(props: { readonly record: StartupCrashRecord }) {
 export function DiagnosticsScreen() {
   const theme = useTheme();
   const m = useMessages();
-  const preferences = useAtomValue(preferencesAtom);
   const [crashState, setCrashState] = useState<
     | { readonly status: "loading" }
     | { readonly status: "ready"; readonly records: ReadonlyArray<StartupCrashRecord> }
@@ -539,19 +537,15 @@ export function DiagnosticsScreen() {
 
   return (
     <SettingsPage>
-      <GroupedSection
-        key="connection-traces"
-        title={m(msg("Connection diagnostics"))}
-        footer={m(
-          msg`When the app connects to a computer through ${{ product: "T3 Connect" }}, it records how long each step took, any error type, an ID for this app session, and the app version. Traces never include your threads, prompts, or code.`,
-        )}
-      >
-        <ToggleRow
-          title={m(msg("Send connection traces"))}
-          value={preferences.connectionTracesEnabled}
-          onChange={(connectionTracesEnabled) => {
-            void savePreferences({ connectionTracesEnabled });
-          }}
+      <GroupedSection key="telemetry-disabled" title={m(msg("Telemetry"))}>
+        <TextBlock
+          lines={[
+            m(
+              msg(
+                "Product telemetry, crash reporting, and third-party trace exports are disabled in this build.",
+              ),
+            ),
+          ]}
         />
       </GroupedSection>
 

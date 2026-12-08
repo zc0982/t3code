@@ -5,6 +5,8 @@ for (const stream of [process.stdout, process.stderr]) {
   stream.on("error", handleStdioError);
 }
 
+process.env.T3CODE_TELEMETRY_ENABLED = "false";
+
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";

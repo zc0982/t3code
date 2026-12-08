@@ -332,11 +332,9 @@ export const layerClientAuth = Layer.effect(
         }
         yield* Effect.annotateCurrentSpan({
           "relay.auth.mode": verified.mode,
-          "relay.auth.subject": verified.sub,
         });
 
         return yield* httpEffect.pipe(
-          withSpanAttributes({ "user.id": verified.sub }),
           Effect.provideService(RelayClientPrincipal, {
             userId: verified.sub,
             token,
@@ -398,10 +396,8 @@ export const layerDpopClientAuth = Layer.effect(
         }
         yield* Effect.annotateCurrentSpan({
           "relay.auth.mode": "dpop",
-          "relay.auth.subject": verified.sub,
         });
         return yield* httpEffect.pipe(
-          withSpanAttributes({ "user.id": verified.sub }),
           Effect.provideService(RelayClientPrincipal, {
             userId: verified.sub,
             token,

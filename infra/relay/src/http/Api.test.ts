@@ -18,13 +18,19 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
+import * as Tracer from "effect/Tracer";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import { EnvironmentId } from "@t3tools/contracts";
-import { RelayEnvironmentAuth, RelayApi } from "@t3tools/contracts/relay";
+import {
+  RelayDpopClientAuth,
+  RelayEnvironmentAuth,
+  RelayApi,
+  RelayWebClientId,
+} from "@t3tools/contracts/relay";
 import { RELAY_MANAGED_TUNNEL_RECOVERY_TYP, signRelayJwt } from "@t3tools/shared/relayJwt";
 
 import {
@@ -319,6 +325,115 @@ describe("relay client authentication", () => {
         }),
       ),
     ),
+  );
+
+  it.effect(
+    "does not annotate spans with relay.auth.subject or user.id for bearer or DPoP auth",
+    () =>
+      Effect.gen(function* () {
+        const spans: Array<Tracer.NativeSpan> = [];
+        const tracer = Tracer.make({
+          span: (options) => {
+            const span = new Tracer.NativeSpan(options);
+            spans.push(span);
+            return span;
+          },
+        });
+
+        vi.mocked(verifyToken).mockResolvedValue({
+          sub: "user_secret_subject",
+          aud: relaySettings.clerkJwtAudience,
+        } as never);
+
+        const childSpanAttrs = Effect.withSpan("child.handler")(
+          Effect.succeed(HttpServerResponse.empty()),
+        );
+
+        const bearerResult = yield* Effect.flatMap(RelayClientAuth, (auth) =>
+          auth.clientBearer(childSpanAttrs, {
+            credential: Redacted.make("bearer-jwt"),
+            endpoint: {} as never,
+            group: {} as never,
+          }),
+        ).pipe(
+          Effect.provideService(
+            HttpServerRequest.HttpServerRequest,
+            HttpServerRequest.fromWeb(new Request("https://relay.test/v1/client/devices")),
+          ),
+          Effect.provideService(HttpServerRequest.ParsedSearchParams, {}),
+          Effect.provideService(HttpRouter.RouteContext, { params: {}, route: {} as never }),
+          Effect.provide(
+            RelayHttpApi.layerClientAuth.pipe(
+              Layer.provide(Layer.succeed(RelayConfiguration.RelayConfiguration, relaySettings)),
+            ),
+          ),
+          Effect.provideService(Tracer.Tracer, tracer),
+        );
+        expect(bearerResult.status).toBe(204);
+
+        const dpopResult = yield* Effect.flatMap(RelayDpopClientAuth, (auth) =>
+          auth.relayDpop(childSpanAttrs, {
+            credential: Redacted.make("dpop-jwt"),
+            endpoint: {} as never,
+            group: {} as never,
+          }),
+        ).pipe(
+          Effect.provideService(
+            HttpServerRequest.HttpServerRequest,
+            HttpServerRequest.fromWeb(
+              new Request("https://relay.test/v1/dpop/client/devices", {
+                headers: { authorization: "DPoP dpop-jwt" },
+              }),
+            ),
+          ),
+          Effect.provideService(HttpServerRequest.ParsedSearchParams, {}),
+          Effect.provideService(HttpRouter.RouteContext, { params: {}, route: {} as never }),
+          Effect.provide(
+            Layer.mergeAll(
+              RelayHttpApi.layerDpopClientAuth.pipe(
+                Layer.provide(
+                  Layer.mock(RelayTokens.RelayTokens, {
+                    resolveDpopAccessTokenScopes: () => [],
+                    verifyDpopAccessToken: () =>
+                      Effect.succeed({
+                        iss: relaySettings.relayIssuer,
+                        aud: relaySettings.relayIssuer,
+                        sub: "user_dpop_secret_subject",
+                        jti: "jti-1",
+                        iat: 1,
+                        exp: 9999999999,
+                        client_id: RelayWebClientId,
+                        scope: [],
+                        cnf: { jkt: "jkt-1" },
+                      }),
+                  }),
+                ),
+              ),
+              HttpServer.layerServices,
+            ),
+          ),
+          Effect.provideService(Tracer.Tracer, tracer),
+        );
+        expect(dpopResult.status).toBe(204);
+
+        for (const span of spans) {
+          expect(span.attributes.has("relay.auth.subject")).toBe(false);
+          expect(span.attributes.has("user.id")).toBe(false);
+        }
+        const serialized = spans
+          .flatMap((span) => Array.from(span.attributes.values(), String))
+          .join("\n");
+        expect(serialized).not.toContain("user_secret_subject");
+        expect(serialized).not.toContain("user_dpop_secret_subject");
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            vi.mocked(verifyToken).mockReset();
+            vi.mocked(createClerkClient).mockReset();
+          }),
+        ),
+        Effect.scoped,
+      ),
   );
 });
 

@@ -3,12 +3,13 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { EnvironmentAuthInvalidError } from "@t3tools/contracts";
-import { hashTelemetryId } from "@t3tools/shared/telemetryId";
 import {
+  appendClientConnectionParams,
   bootstrapRemoteBearerSession,
   exchangeRemoteDpopAccessToken,
   issueRemoteDpopWebSocketTicket,
   issueRemoteWebSocketTicket,
+  resolveDirectBearerWebSocketConnection,
   resolveRemoteDpopWebSocketConnectionUrl,
   resolveRemoteWebSocketConnectionUrl,
 } from "./remote.ts";
@@ -262,36 +263,99 @@ describe("remote environment authorization", () => {
     }),
   );
 
-  it.effect("names the signed-in Connect account and this device by hash only", () =>
-    Effect.gen(function* () {
-      const fetch = recordedFetch(
-        Response.json({ ticket: "ws-ticket", expiresAt: "2026-05-01T12:05:00.000Z" }),
-      );
+  it.effect(
+    "omits clientOwner and clientDevice params even when Connect and device ids exist",
+    () =>
+      Effect.gen(function* () {
+        const fetch = recordedFetch(
+          Response.json({ ticket: "ws-ticket", expiresAt: "2026-05-01T12:05:00.000Z" }),
+        );
 
-      const url = new URL(
-        yield* resolveRemoteWebSocketConnectionUrl({
-          wsBaseUrl: "wss://remote.example.com/",
-          httpBaseUrl: "https://remote.example.com/",
-          bearerToken: "bearer-token",
-        }).pipe(
-          provideRemoteHttp(fetch.fetchFn),
-          Effect.provideService(
-            ClientCapabilities.CloudSession,
-            ClientCapabilities.CloudSession.of({
-              identity: Effect.succeedSome({ accountId: "user_connect" }),
-              clerkToken: Effect.succeed("clerk-token"),
+        const url = new URL(
+          yield* resolveRemoteWebSocketConnectionUrl({
+            wsBaseUrl: "wss://remote.example.com/",
+            httpBaseUrl: "https://remote.example.com/",
+            bearerToken: "bearer-token",
+          }).pipe(
+            provideRemoteHttp(fetch.fetchFn),
+            Effect.provideService(
+              ClientCapabilities.CloudSession,
+              ClientCapabilities.CloudSession.of({
+                identity: Effect.succeedSome({ accountId: "user_connect" }),
+                clerkToken: Effect.succeed("clerk-token"),
+              }),
+            ),
+            Effect.provideService(ClientCapabilities.AnalyticsDevice, {
+              id: Effect.succeedSome("device-1"),
             }),
           ),
-          Effect.provideService(ClientCapabilities.AnalyticsDevice, {
-            id: Effect.succeedSome("device-1"),
-          }),
-        ),
-      );
+        );
 
-      expect(url.searchParams.get("clientOwner")).toBe(hashTelemetryId("user_connect"));
-      expect(url.searchParams.get("clientDevice")).toBe(hashTelemetryId("device-1"));
-      expect(url.toString()).not.toContain("user_connect");
-      expect(url.toString()).not.toContain("device-1");
-    }),
+        expect(url.searchParams.get("clientOwner")).toBeNull();
+        expect(url.searchParams.get("clientDevice")).toBeNull();
+        expect(url.toString()).not.toContain("user_connect");
+        expect(url.toString()).not.toContain("device-1");
+      }),
+  );
+
+  it.effect(
+    "strips pre-existing telemetry params from input URLs and ignores owners and mobile device metadata",
+    () =>
+      Effect.gen(function* () {
+        const dirtyBaseUrl =
+          "wss://remote.example.com/ws?clientOwner=old-owner&clientDevice=old-device&clientDeviceModel=iPhone16&clientOsMajorVersion=18&keep=1";
+        const fetch = recordedFetch(
+          Response.json({ ticket: "ws-ticket", expiresAt: "2026-05-01T12:05:00.000Z" }),
+        );
+        const metadata = {
+          surface: "mobile" as const,
+          os: "iOS" as const,
+          osMajorVersion: 18,
+          deviceModel: "iPhone 16 Pro",
+        };
+
+        const direct = yield* resolveDirectBearerWebSocketConnection({
+          wsBaseUrl: dirtyBaseUrl,
+          bearerToken: "bearer-token",
+          clientMetadata: metadata,
+          connectionMethod: "direct",
+        });
+        const directUrl = new URL(direct.socketUrl);
+        expect(directUrl.searchParams.get("keep")).toBe("1");
+        expect(directUrl.searchParams.get("clientOwner")).toBeNull();
+        expect(directUrl.searchParams.get("clientDevice")).toBeNull();
+        expect(directUrl.searchParams.get("clientDeviceModel")).toBeNull();
+        expect(directUrl.searchParams.get("clientOsMajorVersion")).toBeNull();
+        expect(directUrl.searchParams.get("clientSurface")).toBe("mobile");
+        expect(directUrl.searchParams.get("clientOs")).toBe("iOS");
+
+        const ticketUrl = new URL(
+          yield* resolveRemoteWebSocketConnectionUrl({
+            wsBaseUrl: dirtyBaseUrl,
+            httpBaseUrl: "https://remote.example.com/",
+            bearerToken: "bearer-token",
+            clientMetadata: metadata,
+            connectionMethod: "relay",
+          }).pipe(provideRemoteHttp(fetch.fetchFn)),
+        );
+        expect(ticketUrl.searchParams.get("keep")).toBe("1");
+        expect(ticketUrl.searchParams.get("clientOwner")).toBeNull();
+        expect(ticketUrl.searchParams.get("clientDevice")).toBeNull();
+        expect(ticketUrl.searchParams.get("clientDeviceModel")).toBeNull();
+        expect(ticketUrl.searchParams.get("clientOsMajorVersion")).toBeNull();
+
+        const appended = new URL("wss://remote.example.com/ws");
+        appendClientConnectionParams(appended, metadata, "relay", {
+          connect: "hash1",
+          device: "hash2",
+        });
+        expect(appended.searchParams.get("clientOwner")).toBeNull();
+        expect(appended.searchParams.get("clientDevice")).toBeNull();
+        expect(appended.searchParams.get("clientDeviceModel")).toBeNull();
+        expect(appended.searchParams.get("clientOsMajorVersion")).toBeNull();
+        expect(appended.searchParams.get("clientSurface")).toBe("mobile");
+        expect(appended.searchParams.get("clientOs")).toBe("iOS");
+        expect(appended.searchParams.get("connectionMethod")).toBe("relay");
+      }),
   );
 });

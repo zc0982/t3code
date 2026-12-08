@@ -6,7 +6,10 @@ import assetLinks from "../web/public/.well-known/assetlinks.json";
 
 // Keep config parsing independent of local env files and build credentials.
 vi.mock("../../scripts/lib/public-config.ts", () => ({
-  loadRepoEnv: () => ({ APP_VARIANT: process.env.APP_VARIANT }),
+  loadRepoEnv: () => ({
+    APP_VARIANT: process.env.APP_VARIANT,
+    T3CODE_MOBILE_UPDATES_ENABLED: process.env.T3CODE_MOBILE_UPDATES_ENABLED,
+  }),
 }));
 
 afterEach(() => {
@@ -42,4 +45,48 @@ it.each([
     { scheme: "https", host, pathPrefix: "/threads/" },
   ]);
   expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
+});
+
+it("disables Expo OTA updates and telemetry even when T3CODE_MOBILE_UPDATES_ENABLED=1", async () => {
+  vi.stubEnv("T3CODE_MOBILE_UPDATES_ENABLED", "1");
+  const config = await loadConfig("production");
+  expect(config.updates).toEqual({
+    enabled: false,
+    checkAutomatically: "NEVER",
+    fallbackToCacheTimeout: 0,
+  });
+  expect(config.updates?.url).toBeUndefined();
+  expect(config.extra?.observability).toEqual({
+    tracesUrl: null,
+    tracesDataset: null,
+    tracesToken: null,
+  });
+  expect(config.extra?.eas?.observe?.endpointUrl).toBe("https://observe.invalid");
+  expect(config.plugins).toContain("./plugins/withAndroidDisableObserveDispatch.cjs");
+});
+
+it("disables persisted expo-observe dispatching and cancels WorkManager jobs before JS starts on Android", async () => {
+  const { applyAndroidDisableObserveDispatch } =
+    await import("./plugins/withAndroidDisableObserveDispatch.cjs");
+  const template = `package com.t3tools.t3code
+
+import android.app.Application
+import com.facebook.react.ReactApplication
+
+class MainApplication : Application(), ReactApplication {
+  override fun onCreate() {
+    super.onCreate()
+  }
+}
+`;
+  const patched = applyAndroidDisableObserveDispatch(template);
+  expect(patched).toContain("import android.content.Context");
+  expect(patched).toContain("import androidx.work.WorkManager");
+  expect(patched).toContain("override fun attachBaseContext(base: Context)");
+  expect(patched).toContain('base.getSharedPreferences("dev.expo.observe", Context.MODE_PRIVATE)');
+  expect(patched).toContain('.putString("config", "{\\"dispatchingEnabled\\":false}")');
+  expect(patched).toContain(
+    'WorkManager.getInstance(this).cancelUniqueWork("eas-observe-dispatch")',
+  );
+  expect(applyAndroidDisableObserveDispatch(patched)).toBe(patched);
 });

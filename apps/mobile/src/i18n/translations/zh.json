@@ -2083,11 +2083,6 @@
   "c6b699978e3dfc11": "无法加载法律文档",
   "0b069aa27d11360d": "重试",
   "ca49803f0ea85df9": "连接诊断",
-  "529a904149d3529b": [
-    "When the app connects to a computer through ",
-    ["product"],
-    ", it records how long each step took, any error type, an ID for this app session, and the app version. Traces never include your threads, prompts, or code."
-  ],
   "ae81653f020635c8": "发送连接追踪",
   "16f7045d6e848fd9": "启动崩溃",
   "f10fcce752292110": "Reading crash log…",
@@ -12804,5 +12799,7 @@
   "5261e23d30fab800": "刷新限制",
   "fc05a3512bf05489": "正在检查…",
   "5e1740a9ffa604ba": "没有报告限额。",
-  "0ec94ef5b6117038": "仓库、PR、Issue 和构建的读写权限"
+  "0ec94ef5b6117038": "仓库、PR、Issue 和构建的读写权限",
+  "6cb68f069d92ec24": "遥测",
+  "0a46cc1f2cebaa48": "此版本已禁用产品遥测、崩溃上报与第三方链路追踪导出。"
 }

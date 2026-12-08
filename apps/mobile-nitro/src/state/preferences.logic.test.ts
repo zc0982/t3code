@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
+import { applyLoadedConnectionTraces, connectionTracesEnabled } from "./connectionTraces.ts";
 import {
   decodePreferences,
   DEFAULT_PREFERENCES,
@@ -122,6 +123,14 @@ describe("decodePreferences", () => {
       streamingHapticsEnabled: true,
     } as const;
     expect(decodePreferences(encodePreferences(preferences))).toEqual(preferences);
+  });
+
+  it("keeps connectionTracesEnabled off by default and forces legacy true preferences off", () => {
+    expect(DEFAULT_PREFERENCES.connectionTracesEnabled).toBe(false);
+    const decoded = decodePreferences(JSON.stringify({ connectionTracesEnabled: true }));
+    expect(decoded.connectionTracesEnabled).toBe(true);
+    applyLoadedConnectionTraces(decoded.connectionTracesEnabled);
+    expect(connectionTracesEnabled()).toBe(false);
   });
 });
 

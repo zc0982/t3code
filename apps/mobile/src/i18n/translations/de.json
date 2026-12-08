@@ -2143,11 +2143,6 @@
   "c6b699978e3dfc11": "Die rechtlichen Dokumente konnten nicht geladen werden",
   "0b069aa27d11360d": "Erneut versuchen",
   "ca49803f0ea85df9": "Verbindungsdiagnose",
-  "529a904149d3529b": [
-    "When the app connects to a computer through ",
-    ["product"],
-    ", it records how long each step took, any error type, an ID for this app session, and the app version. Traces never include your threads, prompts, or code."
-  ],
   "ae81653f020635c8": "Verbindungs-Traces senden",
   "16f7045d6e848fd9": "Abstürze beim Start",
   "f10fcce752292110": "Reading crash log…",
@@ -13994,5 +13989,7 @@
   "5261e23d30fab800": "Limits aktualisieren",
   "fc05a3512bf05489": "Wird geprüft…",
   "5e1740a9ffa604ba": "Keine Limits gemeldet.",
-  "0ec94ef5b6117038": "Lese- und Schreibzugriff auf Repositories, Pull Requests, Issues und Builds"
+  "0ec94ef5b6117038": "Lese- und Schreibzugriff auf Repositories, Pull Requests, Issues und Builds",
+  "6cb68f069d92ec24": "Telemetrie",
+  "0a46cc1f2cebaa48": "Produkttelemetrie, Absturzberichte und Trace-Exporte an Drittanbieter sind in diesem Build deaktiviert."
 }

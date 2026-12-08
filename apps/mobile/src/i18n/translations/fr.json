@@ -2188,11 +2188,6 @@
   "c6b699978e3dfc11": "Impossible de charger les documents juridiques",
   "0b069aa27d11360d": "Réessayer",
   "ca49803f0ea85df9": "Diagnostic de connexion",
-  "529a904149d3529b": [
-    "When the app connects to a computer through ",
-    ["product"],
-    ", it records how long each step took, any error type, an ID for this app session, and the app version. Traces never include your threads, prompts, or code."
-  ],
   "ae81653f020635c8": "Envoyer les traces de connexion",
   "16f7045d6e848fd9": "Plantages au démarrage",
   "f10fcce752292110": "Reading crash log…",
@@ -14001,5 +13996,7 @@
   "5261e23d30fab800": "Actualiser les limites",
   "fc05a3512bf05489": "Vérification…",
   "5e1740a9ffa604ba": "Aucune limite signalée.",
-  "0ec94ef5b6117038": "accès en lecture et en écriture aux dépôts, pull requests, issues et builds"
+  "0ec94ef5b6117038": "accès en lecture et en écriture aux dépôts, pull requests, issues et builds",
+  "6cb68f069d92ec24": "Télémétrie",
+  "0a46cc1f2cebaa48": "La télémétrie produit, les rapports de plantage et l'export de traces vers des tiers sont désactivés dans cette version."
 }

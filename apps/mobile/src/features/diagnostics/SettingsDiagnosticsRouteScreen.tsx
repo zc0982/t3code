@@ -109,6 +109,13 @@ export function SettingsDiagnosticsRouteScreen() {
       >
         {crashReportingAvailable ? <CrashReportsSetting /> : null}
         {connectionTracesAvailable ? <ConnectionTracesSetting /> : null}
+        {!crashReportingAvailable && !connectionTracesAvailable ? (
+          <SettingsSection title={gt`Telemetry`}>
+            <Text className="px-4 py-3.5 text-sm leading-normal text-foreground-muted">
+              {gt`Product telemetry, crash reporting, and third-party trace exports are disabled in this build.`}
+            </Text>
+          </SettingsSection>
+        ) : null}
 
         <SettingsSection title={gt`Startup crashes`}>
           {state.status === "loading" ? (
