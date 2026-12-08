@@ -67,7 +67,7 @@ export function useUsageLimitsPanel(input: {
     setRefreshState({ key: targetKey, threadKey: targetThreadKey, token });
     await refreshProviders({
       environmentId,
-      input: { instanceId, limitsOnly: true },
+      input: { instanceId, limitsOnly: true, fresh: true },
     });
     setRefreshState((current) => (current !== null && current.token === token ? null : current));
     setPanel((current) =>
