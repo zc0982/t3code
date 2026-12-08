@@ -13177,6 +13177,7 @@
   "43849f5989514f7f": "Configura tus agentes.",
   "5305bbc5e369b63b": ["Configura tus agentes en ", ["computer"], "."],
   "379879dcccc4b8de": "Instala, inicia sesión, pega un código.",
+  "d641cf3667602271": "La telemetría del producto y la exportación de trazas a terceros están desactivadas en esta compilación. El diagnóstico local del host y OTLP autoalojado siguen disponibles.",
   "1c91c20dd24869e1": ["No se pudo activar ", ["agent"]],
   "3389f948f6b748a9": [["action"], ": ", ["agent"]],
   "1f0fe4c400e5f57d": ["Activar: ", ["agent"]],
@@ -13281,16 +13282,6 @@
   ],
   "e91952ce5869d80c": "ahora",
   "216ab7514aea1d61": "Empezar sin agente",
-  "b089e0792d542bed": [
-    "T3 Code recopila datos de uso del producto seudonimizados para mejorar la app. Para desactivarlo, consulta la",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "política de privacidad"
-    },
-    "."
-  ],
   "b33f35083757b42c": [
     "Consulta la",
     " ",
@@ -19539,7 +19530,6 @@
   ],
   "f21837892a7c1322": "Consulta tus agentes, importa proyectos y configura tu teléfono.",
   "4caaafb5bd6e5556": "Legal",
-  "3f03f3e80b3c8c28": "Cómo tratamos tus datos, incluidos los datos de uso del producto seudonimizados que recopila T3 Code.",
   "839480a750be0623": ["Cómo tratamos tus datos. ", ["telemetryOff"]],
   "54519fa37a8ba2b2": "Avisos de las dependencias, recursos y herramientas opcionales que usa T3 Code.",
   "e39a57514be028e9": "Revisar",

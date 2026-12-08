@@ -2179,11 +2179,6 @@
   "c6b699978e3dfc11": "Não foi possível carregar os documentos jurídicos",
   "0b069aa27d11360d": "Tentar novamente",
   "ca49803f0ea85df9": "Diagnóstico de conexão",
-  "529a904149d3529b": [
-    "When the app connects to a computer through ",
-    ["product"],
-    ", it records how long each step took, any error type, an ID for this app session, and the app version. Traces never include your threads, prompts, or code."
-  ],
   "ae81653f020635c8": "Enviar traces de conexão",
   "16f7045d6e848fd9": "Falhas na inicialização",
   "f10fcce752292110": "Reading crash log…",
@@ -13944,5 +13939,7 @@
   "5261e23d30fab800": "Atualizar limites",
   "fc05a3512bf05489": "Verificando…",
   "5e1740a9ffa604ba": "Nenhum limite informado.",
-  "0ec94ef5b6117038": "acesso de leitura e gravação a repositórios, pull requests, issues e builds"
+  "0ec94ef5b6117038": "acesso de leitura e gravação a repositórios, pull requests, issues e builds",
+  "6cb68f069d92ec24": "Telemetria",
+  "0a46cc1f2cebaa48": "A telemetria do produto, os relatórios de falhas e a exportação de rastreamentos para terceiros estão desativados nesta compilação."
 }

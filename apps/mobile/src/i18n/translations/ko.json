@@ -2112,11 +2112,6 @@
   "c6b699978e3dfc11": "법적 문서를 불러올 수 없습니다",
   "0b069aa27d11360d": "다시 시도",
   "ca49803f0ea85df9": "연결 진단",
-  "529a904149d3529b": [
-    "When the app connects to a computer through ",
-    ["product"],
-    ", it records how long each step took, any error type, an ID for this app session, and the app version. Traces never include your threads, prompts, or code."
-  ],
   "ae81653f020635c8": "연결 트레이스 보내기",
   "16f7045d6e848fd9": "시작 시 충돌",
   "f10fcce752292110": "Reading crash log…",
@@ -13112,5 +13107,7 @@
   "5261e23d30fab800": "한도 새로 고침",
   "fc05a3512bf05489": "확인 중…",
   "5e1740a9ffa604ba": "보고된 한도가 없습니다.",
-  "0ec94ef5b6117038": "저장소, 풀 리퀘스트, 이슈 및 빌드에 대한 읽기 및 쓰기 권한"
+  "0ec94ef5b6117038": "저장소, 풀 리퀘스트, 이슈 및 빌드에 대한 읽기 및 쓰기 권한",
+  "6cb68f069d92ec24": "텔레메트리",
+  "0a46cc1f2cebaa48": "이 빌드에서는 제품 텔레메트리, 충돌 보고 및 타사 추적 내보내기가 비활성화되어 있습니다."
 }

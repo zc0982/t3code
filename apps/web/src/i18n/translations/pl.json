@@ -14271,6 +14271,7 @@
   "43849f5989514f7f": "Skonfiguruj swoich agentów.",
   "5305bbc5e369b63b": ["Skonfiguruj swoich agentów na ", ["computer"], "."],
   "379879dcccc4b8de": "Zainstaluj, zaloguj się, wklej kod.",
+  "d641cf3667602271": "Telemetria produktu i eksport śladów do podmiotów zewnętrznych są wyłączone w tej kompilacji. Lokalna diagnostyka hosta oraz samodzielnie hostowany OTLP pozostają dostępne.",
   "1c91c20dd24869e1": ["Nie udało się włączyć: ", ["agent"]],
   "3389f948f6b748a9": [["action"], ": ", ["agent"]],
   "1f0fe4c400e5f57d": ["Włącz: ", ["agent"]],
@@ -14397,16 +14398,6 @@
   ],
   "e91952ce5869d80c": "teraz",
   "216ab7514aea1d61": "Rozpocznij bez agenta",
-  "b089e0792d542bed": [
-    "T3 Code zbiera pseudonimowe dane o użytkowaniu produktu, aby ulepszać aplikację. Jak z tego zrezygnować, opisuje",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "polityka prywatności"
-    },
-    "."
-  ],
   "b33f35083757b42c": [
     "Zobacz",
     " ",
@@ -20986,7 +20977,6 @@
   ],
   "f21837892a7c1322": "Zobacz swoje agenty, zaimportuj projekty i skonfiguruj telefon.",
   "4caaafb5bd6e5556": "Informacje prawne",
-  "3f03f3e80b3c8c28": "Jak postępujemy z Twoimi danymi, w tym z pseudonimowymi danymi o użytkowaniu produktu, które zbiera T3 Code.",
   "839480a750be0623": ["Jak przetwarzamy Twoje dane. ", ["telemetryOff"]],
   "54519fa37a8ba2b2": "Uwagi o zależnościach, zasobach i opcjonalnych narzędziach używanych przez T3 Code.",
   "e39a57514be028e9": "Przegląd",

@@ -7,8 +7,15 @@ import { vi } from "vite-plus/test";
 import { layerRemoteHttpClient } from "@t3tools/client-runtime/rpc";
 import { withRelayClientTracing } from "@t3tools/shared/relayTracing";
 
-import { setConnectionTracesEnabled } from "./diagnosticsSetting";
-import * as Tracing from "./tracing";
+const { configureObserveMock } = vi.hoisted(() => ({
+  configureObserveMock: vi.fn(),
+}));
+
+vi.mock("expo-observe", () => ({
+  Observe: {
+    configure: configureObserveMock,
+  },
+}));
 
 vi.mock("expo-constants", () => ({
   default: {
@@ -17,6 +24,10 @@ vi.mock("expo-constants", () => ({
     },
   },
 }));
+
+import { crashReportingAvailable, setCrashReportsEnabled } from "./observe";
+import { setConnectionTracesEnabled } from "./diagnosticsSetting";
+import * as Tracing from "./tracing";
 
 const layerTracingTo = (fetchFn: typeof fetch) =>
   Tracing.layerFromConfig(
@@ -32,8 +43,8 @@ const layerTracingTo = (fetchFn: typeof fetch) =>
     },
   ).pipe(Layer.provide(layerRemoteHttpClient(fetchFn)));
 
-it.effect.each([false, true])("gates relay sends and preserves typed failures (%s)", (enabled) => {
-  setConnectionTracesEnabled(enabled);
+it.effect("never sends relay traces and preserves typed failures even when enabled", () => {
+  setConnectionTracesEnabled(true);
   const fetchFn = vi.fn<typeof fetch>(async () => new Response(null, { status: 202 }));
   const layerTracing = layerTracingTo(fetchFn);
   const failure = { durationNanos: 1n };
@@ -57,12 +68,15 @@ it.effect.each([false, true])("gates relay sends and preserves typed failures (%
     Effect.scoped,
     Effect.andThen(
       Effect.sync(() => {
-        expect(fetchFn).toHaveBeenCalledTimes(Number(enabled));
-        if (!enabled) return;
-        expect(new TextDecoder().decode(fetchFn.mock.calls[0]?.[1]?.body as Uint8Array)).toContain(
-          "mobile.test.failed-span",
-        );
+        expect(fetchFn).not.toHaveBeenCalled();
       }),
     ),
   );
+});
+
+it("keeps expo-observe dispatching disabled even when crash reporting is requested", async () => {
+  expect(crashReportingAvailable).toBe(false);
+  configureObserveMock.mockClear();
+  await setCrashReportsEnabled(true);
+  expect(configureObserveMock).toHaveBeenCalledWith({ dispatchingEnabled: false });
 });

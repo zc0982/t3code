@@ -2161,11 +2161,6 @@
   "c6b699978e3dfc11": "Couldn't load the legal documents",
   "0b069aa27d11360d": "Try Again",
   "ca49803f0ea85df9": "Connection diagnostics",
-  "529a904149d3529b": [
-    "When the app connects to a computer through ",
-    ["product"],
-    ", it records how long each step took, any error type, an ID for this app session, and the app version. Traces never include your threads, prompts, or code."
-  ],
   "ae81653f020635c8": "Send connection traces",
   "16f7045d6e848fd9": "Startup crashes",
   "f10fcce752292110": "Reading crash log…",
@@ -13741,5 +13736,7 @@
   "5261e23d30fab800": "Refresh limits",
   "fc05a3512bf05489": "Checking…",
   "5e1740a9ffa604ba": "No limits reported.",
-  "0ec94ef5b6117038": "read and write access to repositories, pull requests, issues, and builds"
+  "0ec94ef5b6117038": "read and write access to repositories, pull requests, issues, and builds",
+  "6cb68f069d92ec24": "Telemetry",
+  "0a46cc1f2cebaa48": "Product telemetry, crash reporting, and third-party trace exports are disabled in this build."
 }

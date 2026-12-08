@@ -2165,11 +2165,6 @@
   "c6b699978e3dfc11": "Kunde inte läsa in de juridiska dokumenten",
   "0b069aa27d11360d": "Försök igen",
   "ca49803f0ea85df9": "Anslutningsdiagnostik",
-  "529a904149d3529b": [
-    "When the app connects to a computer through ",
-    ["product"],
-    ", it records how long each step took, any error type, an ID for this app session, and the app version. Traces never include your threads, prompts, or code."
-  ],
   "ae81653f020635c8": "Skicka anslutningsspårningar",
   "16f7045d6e848fd9": "Krascher vid start",
   "f10fcce752292110": "Reading crash log…",
@@ -13810,5 +13805,7 @@
   "5261e23d30fab800": "Uppdatera gränser",
   "fc05a3512bf05489": "Kontrollerar…",
   "5e1740a9ffa604ba": "Inga gränser rapporterades.",
-  "0ec94ef5b6117038": "läs- och skrivåtkomst till arkiv, pull requests, ärenden och byggen"
+  "0ec94ef5b6117038": "läs- och skrivåtkomst till arkiv, pull requests, ärenden och byggen",
+  "6cb68f069d92ec24": "Telemetri",
+  "0a46cc1f2cebaa48": "Produkttelemetri, kraschrapporter och spårningsexport till tredje part är inaktiverade i den här versionen."
 }

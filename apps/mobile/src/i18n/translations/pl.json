@@ -2284,11 +2284,6 @@
   "c6b699978e3dfc11": "Couldn't load the legal documents",
   "0b069aa27d11360d": "Spróbuj ponownie",
   "ca49803f0ea85df9": "Diagnostyka połączeń",
-  "529a904149d3529b": [
-    "When the app connects to a computer through ",
-    ["product"],
-    ", it records how long each step took, any error type, an ID for this app session, and the app version. Traces never include your threads, prompts, or code."
-  ],
   "ae81653f020635c8": "Wysyłaj ślady połączeń",
   "16f7045d6e848fd9": "Awarie przy uruchamianiu",
   "f10fcce752292110": "Reading crash log…",
@@ -15043,5 +15038,7 @@
   "5261e23d30fab800": "Odśwież limity",
   "fc05a3512bf05489": "Sprawdzanie…",
   "5e1740a9ffa604ba": "Brak zgłoszonych limitów.",
-  "0ec94ef5b6117038": "odczyt i zapis repozytoriów, pull requestów, zgłoszeń i kompilacji"
+  "0ec94ef5b6117038": "odczyt i zapis repozytoriów, pull requestów, zgłoszeń i kompilacji",
+  "6cb68f069d92ec24": "Telemetria",
+  "0a46cc1f2cebaa48": "Telemetria produktu, raportowanie awarii i eksport śladów do podmiotów zewnętrznych są wyłączone w tej kompilacji."
 }

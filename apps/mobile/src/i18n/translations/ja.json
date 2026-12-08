@@ -2075,11 +2075,6 @@
   "c6b699978e3dfc11": "法的文書を読み込めませんでした",
   "0b069aa27d11360d": "再試行",
   "ca49803f0ea85df9": "接続の診断",
-  "529a904149d3529b": [
-    "When the app connects to a computer through ",
-    ["product"],
-    ", it records how long each step took, any error type, an ID for this app session, and the app version. Traces never include your threads, prompts, or code."
-  ],
   "ae81653f020635c8": "接続トレースを送信",
   "16f7045d6e848fd9": "起動時のクラッシュ",
   "f10fcce752292110": "Reading crash log…",
@@ -13185,5 +13180,7 @@
   "5261e23d30fab800": "上限を更新",
   "fc05a3512bf05489": "確認しています…",
   "5e1740a9ffa604ba": "報告された上限はありません。",
-  "0ec94ef5b6117038": "リポジトリ、プルリクエスト、Issue、ビルドへの読み取り・書き込みアクセス"
+  "0ec94ef5b6117038": "リポジトリ、プルリクエスト、Issue、ビルドへの読み取り・書き込みアクセス",
+  "6cb68f069d92ec24": "テレメトリ",
+  "0a46cc1f2cebaa48": "このビルドでは、プロダクトテレメトリ、クラッシュレポート、サードパーティへのトレースエクスポートが無効になっています。"
 }

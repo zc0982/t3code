@@ -12,6 +12,8 @@ import * as Scope from "effect/Scope";
 
 import * as Electron from "electron";
 
+import { installTelemetryRequestBlocker } from "../window/TelemetryRequestBlocker.ts";
+
 export const DESKTOP_HOST = "app";
 const DESKTOP_PRODUCTION_SCHEME = "t3code";
 const DESKTOP_DEVELOPMENT_SCHEME = "t3code-dev";
@@ -274,12 +276,16 @@ export const make = Effect.gen(function* () {
                 ),
               );
             });
+            return installTelemetryRequestBlocker(Electron.session?.defaultSession);
           },
           catch: (cause) => new ElectronProtocolRegistrationError({ scheme: input.scheme, cause }),
-        }).pipe(Effect.andThen(Ref.set(registered, true))),
-        () =>
+        }).pipe(Effect.tap(() => Ref.set(registered, true))),
+        (detachTelemetryBlocker) =>
           Effect.try({
-            try: () => Electron.protocol.unhandle(input.scheme),
+            try: () => {
+              detachTelemetryBlocker();
+              Electron.protocol.unhandle(input.scheme);
+            },
             catch: (cause) =>
               new ElectronProtocolUnregistrationError({
                 scheme: input.scheme,

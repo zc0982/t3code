@@ -5,18 +5,47 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import { beforeEach, vi } from "vite-plus/test";
 
-const { handleMock, netFetchMock, unhandleMock } = vi.hoisted(() => ({
+const { handleMock, netFetchMock, onBeforeRequestMock, unhandleMock } = vi.hoisted(() => ({
   handleMock: vi.fn(),
   netFetchMock: vi.fn(),
+  onBeforeRequestMock: vi.fn(),
   unhandleMock: vi.fn(),
 }));
 
 vi.mock("electron", () => ({
   net: { fetch: netFetchMock },
   protocol: { handle: handleMock, unhandle: unhandleMock },
+  session: { defaultSession: { webRequest: { onBeforeRequest: onBeforeRequestMock } } },
 }));
 
 import * as ElectronProtocol from "./ElectronProtocol.ts";
+
+function matchesChromiumUrlPattern(pattern: string, targetUrl: string): boolean {
+  const match = /^(\*|http|https|ws|wss):\/\/([^/]+)(\/.*)$/.exec(pattern);
+  if (!match) {
+    throw new Error(`Unsupported test URLPattern: ${pattern}`);
+  }
+  const [, schemePattern, hostPattern, pathPattern] = match;
+  const parsed = new URL(targetUrl);
+  const scheme = parsed.protocol.slice(0, -1);
+  // Chromium's `*://` matches only http and https, never ws or wss.
+  const schemeMatches =
+    schemePattern === "*" ? scheme === "http" || scheme === "https" : scheme === schemePattern;
+  if (!schemeMatches) {
+    return false;
+  }
+  const hostMatches = hostPattern!.startsWith("*.")
+    ? parsed.hostname === hostPattern!.slice(2) ||
+      parsed.hostname.endsWith(`.${hostPattern!.slice(2)}`)
+    : parsed.hostname === hostPattern;
+  if (!hostMatches) {
+    return false;
+  }
+  const regex = new RegExp(
+    `^${pathPattern!.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*")}$`,
+  );
+  return regex.test(`${parsed.pathname}${parsed.search}`);
+}
 
 const layerProtocol = ElectronProtocol.layer.pipe(Layer.provide(NodeServices.layer));
 
@@ -24,6 +53,7 @@ describe("ElectronProtocol", () => {
   beforeEach(() => {
     handleMock.mockReset();
     netFetchMock.mockReset();
+    onBeforeRequestMock.mockReset();
     unhandleMock.mockReset();
   });
 
@@ -127,6 +157,60 @@ describe("ElectronProtocol", () => {
       assert.isNull(forwardedHeaders.get("referer"));
       assert.isNull(forwardedHeaders.get("sec-fetch-site"));
       assert.deepEqual(unhandleMock.mock.calls, [["t3code-dev"]]);
+    }).pipe(Effect.provide(layerProtocol)),
+  );
+
+  it.effect("installs and cleans up the default-session telemetry request blocker", () =>
+    Effect.gen(function* () {
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const protocol = yield* ElectronProtocol.ElectronProtocol;
+          yield* protocol.registerDesktopProtocol({
+            scheme: "t3code",
+            targetOrigin: new URL("http://127.0.0.1:3773/"),
+            clerkFrontendApiHostname: undefined,
+          });
+          assert.equal(onBeforeRequestMock.mock.calls.length, 1);
+          const [filter, listener] = onBeforeRequestMock.mock.calls[0] ?? [];
+          const patterns: ReadonlyArray<string> = filter?.urls ?? [];
+          const isBlocked = (url: string) =>
+            patterns.some((pattern) => matchesChromiumUrlPattern(pattern, url));
+
+          for (const scheme of ["http", "https", "ws", "wss"] as const) {
+            for (const url of [
+              `${scheme}://posthog.com/e/`,
+              `${scheme}://us.i.posthog.com/batch/`,
+              `${scheme}://ingest.t3.codes/i/v0/e/`,
+              `${scheme}://axiom.co/v1/traces`,
+              `${scheme}://api.axiom.co/v1/ingest`,
+              `${scheme}://clerk-telemetry.com/v1/event`,
+              `${scheme}://sub.clerk-telemetry.com/v1/event`,
+            ]) {
+              assert.isTrue(isBlocked(url), `expected telemetry URL to be blocked: ${url}`);
+            }
+          }
+
+          for (const url of [
+            "https://clerk.t3.codes/v1/client",
+            "wss://clerk.t3.codes/ws",
+            "https://api.github.com/repos/pingdotgg/t3code",
+            "https://evilposthog.com/e/",
+            "https://notaxiom.co/v1/traces",
+            "https://my-clerk-telemetry.com/v1/event",
+            "https://sub.ingest.t3.codes/",
+            "http://127.0.0.1:3773/api/observability/v1/traces",
+            "ws://127.0.0.1:3773/ws",
+          ]) {
+            assert.isFalse(isBlocked(url), `expected non-telemetry URL to be allowed: ${url}`);
+          }
+
+          const callback = vi.fn();
+          listener({ url: "wss://us.i.posthog.com/ws" }, callback);
+          assert.deepEqual(callback.mock.calls, [[{ cancel: true }]]);
+        }),
+      );
+
+      assert.deepEqual(onBeforeRequestMock.mock.calls[1], [null]);
     }).pipe(Effect.provide(layerProtocol)),
   );
 });

@@ -1,54 +1,13 @@
 # Product analytics
 
-The server owns analytics delivery, opt-out, and identity for every connected client. Clients never
-load an analytics browser SDK, and visiting hosted web without an authenticated connection does not
-count as product use.
+Product analytics, owner identification, third-party relay/mobile trace exports, Clerk SDK telemetry, Expo OTA update checks, and mobile crash reporting are disabled in this build.
 
-## Identity
+## Disabled telemetry boundaries
 
-- **`distinct_id` is the install id.** Both are the hash of a random id persisted in the state
-  directory. Events carry it under both names because older builds derived `distinct_id` from the
-  Codex or Claude sign-in files, so the ingest side counts installs by `installId`.
-- **Identity never comes from a provider.** Do not read a provider's sign-in files or derive an id
-  or owner from a user's OpenAI, Claude, or other provider account, even hashed: users did not sign
-  in to those to be identified by T3 Code.
-- **Resolve owners at query time.** `install.owner_observed` links installs to owners (Connect
-  account, client device). Two Connect accounts are never merged as one person.
-- **Hash everywhere with [one helper](../../packages/shared/src/telemetryId.ts).** Clients and
-  servers hash with the same SHA-256 helper so IDs correlate; the server accepts only hashes from
-  clients.
-
-## Attribution boundaries
-
-- Client dimensions (`surface`, etc.) belong to the event's WebSocket connection, never a
-  server-global "current client". Keep client and server dimensions separate, and leave missing
-  client metadata unknown rather than backfilling from server properties.
-- Active-use reports count `client.turn.requested` (deduplicated by command ID), not connections
-  (T3 Connect sessions renew hourly).
-
-## Collection boundary and delivery
-
-- Payloads stay strictly to product metadata, closed contract enums, and normalized measurements:
-  never attach prompts, file paths, credentials, raw provider payloads, device names, conversation
-  IDs, or user-named provider instance IDs. Models in the bundled manifest or a vendor's own
-  model list report their catalog slug, with aliases and routed IDs mapped to it. Any other model
-  ID can name a user, a deployment, or a local file, so it reports only `custom:<driver>`.
-- The sole exception is opt-in `agent.feedback`, which
-  [`FeedbackService`](../../apps/server/src/feedback/FeedbackService.ts) scrubs of paths, private
-  values, and secret-shaped strings, and only attaches bounded conversation traces when the user
-  explicitly previews and sends them. Each report is sent under its own id without `installId` or
-  host properties, in a request of its own, so it links to no install or other report; reports sent
-  without a preview carry only their categories and the closed code of the tool failure they
-  follow. With no install to count, the machine dedupes instead: it sends one such report per
-  subject and code a day and keeps repeats local, so a day's reports of a problem count machines.
-- A declared tool failure reaches the MCP result as its message alone. Its code is only known where
-  the handler fails, so [`ToolFailures.ts`](../../apps/server/src/mcp/ToolFailures.ts) carries it
-  to `mcp.tool.invoked` and to feedback; reading it from the result reports `unknown`.
-- Delivery ([`AnalyticsService.ts`](../../apps/server/src/telemetry/AnalyticsService.ts)) attaches a
-  UUID per event, backs off on failure, and drops batches after bounded retries so a stuck batch
-  cannot loop forever.
-- Dev-runner servers and servers on CI runners disable telemetry (and relay tracing) by default so
-  they do not inflate install counts. CI detection is `isCiEnvironment` in
-  [`otelEnvironment.ts`](../../packages/shared/src/otelEnvironment.ts). An explicit
-  `T3CODE_TELEMETRY_ENABLED=true` overrides both defaults; a managed policy that denies telemetry
-  overrides everything.
+- **Identity, owners & connection params (`apps/server/src/telemetry/Identify.ts`, `apps/server/src/ws.ts`, `packages/client-runtime/src/authorization/remote.ts`, `apps/mobile/src/lib/authClientMetadata.ts`, `apps/mobile-nitro/src/features/triage/useStartTriage.ts`)**: `getTelemetryIdentity` returns `{ distinctId: null, installId: null }` without reading or persisting `anonymousIdPath`. `getServerOwners` and `readClientOwners` return `[]`, clients never allocate `t3code:analytics-device-id` or mobile analytics device IDs, and `appendClientConnectionParams` actively strips and omits `clientOwner`, `clientDevice`, `clientOsMajorVersion`, and `clientDeviceModel`.
+- **Analytics delivery & agent feedback (`apps/server/src/telemetry/AnalyticsService.ts`, `apps/server/src/environment/ServerEnvironment.ts`, `apps/server/src/mcp/McpHttpServer.ts`, `apps/server/src/orchestration-v2/ProviderSessionManager.ts`)**: `AnalyticsService` is a no-op (`record` returns `false`), `agentFeedback` capability is `false`, `McpHttpServer` hides `t3_feedback`, and `ProviderSessionManager` fixes `agentFeedbackMode` to `"off"`.
+- **Relay & client tracing (`packages/shared/src/otelEnvironment.ts`, `packages/shared/src/relayTracing.ts`)**: `isRelayTracingEnabled` returns `false` and `RelayTracing.layer` provides `Option.none()`. Dedicated tracing resolvers (`resolveRelayClientTracingConfig`, `resolveRelayTracingConfig`, `resolveTracingConfig`) return `null`, while `resolveCloudPublicConfig` (`apps/web/src/cloud/publicConfig.ts`) and `extra.observability` (`apps/mobile/app.config.ts`) return objects whose tracing fields are `null`.
+- **Relay worker (`infra/relay/src/worker.ts`, `infra/relay/src/http/Api.ts`, `infra/relay/src/mobileTelemetry/MobileTelemetry.ts`, `infra/relay/alchemy.run.ts`)**: Axiom export, Worker observability logs, span `relay.auth.subject`/`user.id` annotations, and R2/Axiom mobile telemetry forwarding are disabled (`/v1/mobile/observe` rate-limits and answers `204`), and CI release workflows neither read nor distribute Axiom tokens.
+- **Desktop safeguards (`apps/desktop/src/main.ts`, `apps/desktop/src/ipc/methods/window.ts`, `apps/desktop/src/window/TelemetryRequestBlocker.ts`)**: `T3CODE_TELEMETRY_ENABLED` is locked to `"false"`, `GET_RELAY_TELEMETRY_ENABLED_CHANNEL` always returns `false`, and `ElectronProtocol` cancels `session.defaultSession` requests across `http`, `https`, `ws`, and `wss` for `*.posthog.com`, `posthog.com`, `ingest.t3.codes`, `*.axiom.co`, `axiom.co`, `*.clerk-telemetry.com`, and `clerk-telemetry.com`.
+- **Mobile & Clerk SDKs (`apps/mobile/app.config.ts`, `apps/mobile/plugins/withAndroidDisableObserveDispatch.cjs`, `patches/@clerk__expo-native-components@1.0.0.patch`, `apps/mobile-nitro/Modules/T3Clerk/ios/HybridT3Clerk.swift`)**: Expo OTA (`updates.enabled: false`, `checkAutomatically: "NEVER"`, no `updates.url`) and `expo-observe` dispatching are disabled (`https://observe.invalid`), Android upgrades reset `dev.expo.observe` and cancel `eas-observe-dispatch` before JS loads, Clerk React and native SDKs set `telemetry={false}` / `telemetryEnabled: false`, and Expo/Nitro diagnostics screens render a disabled notice.
+- **Preserved local diagnostics & user OTLP**: User-configured OTLP exports (`OtelEnvironment.load` / `resolveSignalEndpoint`), local `resourceTelemetry`, and authenticated browser diagnostic spans sent to the connected host's own `/api/observability/v1/traces` endpoint remain active.
