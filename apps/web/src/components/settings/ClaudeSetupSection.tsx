@@ -16,6 +16,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { ClaudeScannedAccountsDialog } from "./ClaudeScannedAccountsDialog";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
+import { ProviderSetupSection } from "./ProviderSetupSection";
 import { SettingsRow } from "./settingsLayout";
 
 const CLAUDE_DRIVER_KIND = ProviderDriverKind.make("claudeAgent");
@@ -26,7 +27,9 @@ interface ClaudeSetupSectionProps {
   readonly instanceId: ProviderInstanceId;
   readonly instance: ProviderInstanceConfig;
   readonly provider: ServerProvider | undefined;
+  readonly enabled: boolean;
   readonly readOnly: boolean;
+  readonly onEnable: () => void;
   readonly onSelectInstance: (instanceId: ProviderInstanceId) => void;
 }
 
@@ -42,7 +45,9 @@ export function ClaudeSetupSection({
   instanceId,
   instance,
   provider,
+  enabled,
   readOnly,
+  onEnable,
   onSelectInstance,
 }: ClaudeSetupSectionProps) {
   const gt = useGT();
@@ -66,7 +71,18 @@ export function ClaudeSetupSection({
 
   return (
     <>
-      {provider?.setup?.canAuthenticate ? (
+      {provider?.setup?.canInstall ? (
+        <ProviderSetupSection
+          environmentId={environmentId}
+          environmentLabel={environmentLabel}
+          instanceId={instanceId}
+          provider={provider}
+          enabled={enabled}
+          readOnly={readOnly}
+          onEnable={onEnable}
+          displayName="Claude Code"
+        />
+      ) : provider?.setup?.canAuthenticate ? (
         <ProviderAuthenticationSection
           key={`${environmentId}:${instanceId}`}
           environmentId={environmentId}
@@ -75,7 +91,8 @@ export function ClaudeSetupSection({
           provider={provider}
           readOnly={readOnly}
         />
-      ) : provider?.setup?.canAuthenticate === false ? (
+      ) : null}
+      {provider?.setup?.canAuthenticate === false ? (
         <SettingsRow
           title={gt`Account`}
           description={gt`Using external API credentials. Remove custom API endpoint or key overrides to sign in with Anthropic.`}

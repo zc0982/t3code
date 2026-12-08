@@ -100,7 +100,7 @@ function EnvironmentProviders({
   readonly providers: ReadonlyArray<ServerProvider>;
 }) {
   const accounts = providers.filter(canManageProvider);
-  // Render Claude instances without in-app sign-in (such as external API overrides) separately.
+  // Claude on an older server or with external API credentials has no in-app sign-in; each account uses its own config folder.
   const claudeAccounts = providers.filter(
     (provider) => provider.driver === CLAUDE_DRIVER && !canManageProvider(provider),
   );

@@ -261,6 +261,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       shadowHomePath:
         homeLayout.mode === "authOverlay" ? (homeLayout.effectiveHomePath ?? null) : null,
     };
+    // The vendor install script puts `claude` where the default binary path finds it.
+    const canInstall = ["", "claude"].includes(config.binaryPath.trim());
     const stampIdentity = withInstanceIdentity({
       instanceId,
       driverKind: DRIVER_KIND,
@@ -272,7 +274,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       const stamped = stampIdentity(draft);
       return {
         ...stamped,
-        setup: { canAuthenticate: !usesExternalApiAuth, canInstall: false },
+        setup: { canAuthenticate: !usesExternalApiAuth, canInstall },
         auth: {
           ...stamped.auth,
           canLogout: !usesExternalApiAuth,
@@ -674,28 +676,13 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       ? undefined
       : yield* makeClaudeAuth({
           instanceId,
+          credentialKey: `claude:auth:${accountKey}`,
           binaryPath: effectiveConfig.binaryPath,
-          cwd: stateDir,
-          accountKey,
           enabled,
           environment: spawnEnv,
           prepareHome: prepareHomeEffect,
           invalidate: invalidateCapabilities,
-          onChanged: (signedIn) =>
-            invalidateCapabilities.pipe(
-              Effect.andThen(snapshot.refresh),
-              Effect.flatMap((provider) =>
-                !signedIn || provider.auth.status === "authenticated"
-                  ? Effect.void
-                  : Effect.fail(
-                      new ProviderSetupError({
-                        instanceId,
-                        operation: "start",
-                        detail: provider.message ?? "Claude did not confirm sign-in. Try again.",
-                      }),
-                    ),
-              ),
-            ),
+          onChanged: invalidateCapabilities.pipe(Effect.andThen(snapshot.refresh), Effect.ignore),
         });
 
     if (effectiveConfig.enabled) {

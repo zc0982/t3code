@@ -256,7 +256,7 @@ describe("Antigravity usage limits", () => {
         });
         assert.deepStrictEqual(
           limits.windows.map((window) => window.id),
-          ["gemini-5h", "3p-weekly", "gemini-weekly"],
+          ["gemini-5h", "gemini-weekly", "3p-weekly"],
         );
         assert.isUndefined(limits.unavailable);
         assert.strictEqual(calls.length, 1);
@@ -324,13 +324,6 @@ describe("Antigravity usage limits", () => {
         expect(limits.unavailable).toBeUndefined();
         expect(limits.windows).toEqual([
           {
-            id: "3p-5h",
-            kind: "session",
-            label: "Claude & GPT (shared) · 5-hour",
-            usedPercent: 0,
-            windowDurationMins: 300,
-          },
-          {
             id: "gemini-5h",
             kind: "session",
             label: "Gemini · 5-hour",
@@ -346,6 +339,58 @@ describe("Antigravity usage limits", () => {
             resetsAt: "2026-12-08T06:54:52.000Z",
             windowDurationMins: 10080,
           },
+          {
+            id: "3p-5h",
+            kind: "session",
+            label: "Claude & GPT (shared) · 5-hour",
+            usedPercent: 0,
+            windowDurationMins: 300,
+          },
+        ]);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("groups Gemini 5-hour and weekly ahead of Claude and GPT windows", () =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const payload = {
+          ...USAGE_OUTPUT,
+          command: {
+            ...USAGE_OUTPUT.command,
+            data: {
+              groups: [
+                {
+                  name: "Claude and GPT models",
+                  buckets: [
+                    {
+                      id: "3p-weekly",
+                      name: "Weekly Limit Remaining",
+                      window: "weekly",
+                      remaining_fraction: 0.6,
+                      reset_time: "2026-12-08T06:54:52Z",
+                    },
+                    {
+                      id: "3p-5h",
+                      name: "Five Hour Limit Remaining",
+                      window: "5h",
+                      remaining_fraction: 0.9,
+                      reset_time: "2026-12-02T20:37:12Z",
+                    },
+                  ],
+                },
+                USAGE_OUTPUT.command.data.groups[0],
+              ],
+            },
+          },
+        };
+        const { limits } = yield* probeWithScript({
+          script: `printf '%s' ${shellQuote(JSON.stringify(payload))}`,
+        });
+        expect(limits.windows.map((window) => [window.id, window.label])).toEqual([
+          ["gemini-5h", "Gemini · 5-hour"],
+          ["gemini-weekly", "Gemini · Weekly"],
+          ["3p-5h", "Claude & GPT (shared) · 5-hour"],
+          ["3p-weekly", "Claude & GPT (shared) · Weekly"],
         ]);
       }).pipe(Effect.scoped),
     );
