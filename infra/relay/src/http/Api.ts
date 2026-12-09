@@ -27,6 +27,7 @@ import {
   RelayApi,
   RelayAgentActivityPublishProofExpiredError,
   RelayAgentActivityPublishProofInvalidError,
+  RelayAgentActivityPublishRateLimitedError,
   RelayClientAuth,
   RelayClientPrincipal,
   RelayAccessTokenType,
@@ -1414,6 +1415,7 @@ export const layerServerApi = HttpApiBuilder.group(
   "server",
   Effect.fnUntraced(function* (handlers) {
     const publisher = yield* AgentActivityPublisher.AgentActivityPublisher;
+    const publishRateLimiter = yield* AgentActivityPublisher.AgentActivityPublishRateLimiter;
     const publishSignatures = yield* EnvironmentPublishSignatures.EnvironmentPublishSignatures;
     const heldHooks = yield* HeldHooks.HeldHooks;
     const requireOwnEnvironment =
@@ -1433,6 +1435,18 @@ export const layerServerApi = HttpApiBuilder.group(
           if (principal.environmentId !== params.environmentId) {
             return yield* new HttpApiError.Unauthorized({});
           }
+          if (!(yield* publishRateLimiter.allow(params.environmentId))) {
+            yield* HttpEffect.appendPreResponseHandler((_request, response) =>
+              Effect.succeed(
+                HttpServerResponse.setHeader(
+                  response,
+                  "retry-after",
+                  String(AgentActivityPublisher.AGENT_ACTIVITY_PUBLISH_RATE_LIMIT.periodSeconds),
+                ),
+              ),
+            );
+            return yield* new AgentActivityPublisher.AgentActivityPublishRateLimited({});
+          }
           yield* publishSignatures.verify({
             environmentId: params.environmentId,
             environmentPublicKey: principal.environmentPublicKey,
@@ -1447,6 +1461,13 @@ export const layerServerApi = HttpApiBuilder.group(
           });
         },
         mapErrorTags({
+          AgentActivityPublishRateLimited: (_error, traceId) =>
+            new RelayAgentActivityPublishRateLimitedError({
+              code: "agent_activity_publish_rate_limited",
+              retryAfterSeconds:
+                AgentActivityPublisher.AGENT_ACTIVITY_PUBLISH_RATE_LIMIT.periodSeconds,
+              traceId,
+            }),
           EnvironmentPublishSignatureExpired: (_error, traceId) =>
             new RelayAgentActivityPublishProofExpiredError({
               code: "agent_activity_publish_proof_expired",
@@ -1706,6 +1727,7 @@ const RelayCommonPersistenceError = Schema.Union([
   EnvironmentCredentials.EnvironmentCredentialRevokePersistenceError,
   DpopProofs.DpopProofReplayPersistenceError,
   LiveActivities.LiveActivityTargetListPersistenceError,
+  LiveActivities.LiveActivityEnvironmentTargetListPersistenceError,
   AgentActivityRows.AgentActivityRowUpsertPersistenceError,
   AgentActivityRows.AgentActivityRowDeletePersistenceError,
   AgentActivityRows.AgentActivityRowListPersistenceError,
