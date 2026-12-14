@@ -185,27 +185,53 @@ describe("DesktopClientSettings", () => {
     ),
   );
 
-  it.effect.each([{ label: "malformed JSON", contents: "{not-json" }])(
-    "reports $label without treating the settings file as absent",
-    (document) =>
-      withClientSettings(
-        Effect.gen(function* () {
-          const environment = yield* DesktopEnvironment.DesktopEnvironment;
-          const fileSystem = yield* FileSystem.FileSystem;
-          const settings = yield* DesktopClientSettings.DesktopClientSettings;
-          yield* fileSystem.makeDirectory(environment.stateDir, { recursive: true });
-          yield* fileSystem.writeFileString(environment.clientSettingsPath, document.contents);
+  it.effect.each([
+    { label: "empty", contents: "" },
+    { label: "zero-filled", contents: "\0".repeat(2873) },
+  ])("recovers from $label settings and retains the next save across restarts", (document) =>
+    withClientSettings(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const settings = yield* DesktopClientSettings.DesktopClientSettings;
+        yield* fileSystem.makeDirectory(environment.stateDir, { recursive: true });
+        yield* fileSystem.writeFileString(environment.clientSettingsPath, document.contents);
 
-          const error = yield* settings.get.pipe(Effect.flip);
-          assert.instanceOf(error, DesktopClientSettings.DesktopClientSettingsReadError);
-          assert.equal(error.operation, "decode-document");
-          assert.equal(error.path, environment.clientSettingsPath);
-          assert.instanceOf(error.cause, Schema.SchemaError);
-          assert.equal(
-            yield* fileSystem.readFileString(environment.clientSettingsPath),
-            document.contents,
-          );
-        }),
-      ),
+        assert.deepEqual(yield* settings.get, Option.none());
+        assert.equal(
+          yield* fileSystem.readFileString(environment.clientSettingsPath),
+          document.contents,
+        );
+        const saved = { ...clientSettings, onboardingCompletedAt: "2026-09-05T12:00:00.000Z" };
+        yield* settings.set(saved);
+        const restarted = yield* DesktopClientSettings.make;
+        assert.deepEqual(yield* restarted.get, Option.some(saved));
+      }),
+    ),
+  );
+
+  it.effect.each([
+    { label: "malformed JSON", contents: "{not-json" },
+    { label: "partially zero-filled JSON", contents: '\0{"timestampFormat":"12-hour"}\0' },
+  ])("reports $label without treating the settings file as absent", (document) =>
+    withClientSettings(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const settings = yield* DesktopClientSettings.DesktopClientSettings;
+        yield* fileSystem.makeDirectory(environment.stateDir, { recursive: true });
+        yield* fileSystem.writeFileString(environment.clientSettingsPath, document.contents);
+
+        const error = yield* settings.get.pipe(Effect.flip);
+        assert.instanceOf(error, DesktopClientSettings.DesktopClientSettingsReadError);
+        assert.equal(error.operation, "decode-document");
+        assert.equal(error.path, environment.clientSettingsPath);
+        assert.instanceOf(error.cause, Schema.SchemaError);
+        assert.equal(
+          yield* fileSystem.readFileString(environment.clientSettingsPath),
+          document.contents,
+        );
+      }),
+    ),
   );
 });
