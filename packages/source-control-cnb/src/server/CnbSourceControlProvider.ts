@@ -76,13 +76,14 @@ export const makeDiscovery = Effect.gen(function* () {
       Effect.flatMap((answer) =>
         Effect.fromOption(answer).pipe(
           Effect.mapError(
-            () =>
+            (cause) =>
               new CnbApi.CnbApiError({
                 host,
                 operation: "discovery",
                 status: null,
                 reason: "failed",
                 detail: "CNB did not answer in time. Refresh to try again.",
+                cause,
               }),
           ),
         ),

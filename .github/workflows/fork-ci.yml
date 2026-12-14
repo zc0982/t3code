@@ -23,7 +23,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      typecheck: ${{ steps.detect.outputs.typecheck }}
       build: ${{ steps.detect.outputs.build }}
       test: ${{ steps.detect.outputs.test }}
       test_packages: ${{ steps.detect.outputs.test_packages }}
@@ -91,13 +90,13 @@ jobs:
       - name: Check i18n catalogs
         run: vp run i18n:check
 
-      - name: Check format and lint
-        run: vp check
+      - name: Check format, lint, and types
+        run: vp run check
 
   typecheck_and_build:
-    name: Typecheck & Build
+    name: Build
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.typecheck != 'false' || needs.changes.outputs.build != 'false') }}
+    if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -115,22 +114,15 @@ jobs:
         with:
           save-pnpm-store: false
 
-      - name: Typecheck
-        if: needs.changes.outputs.typecheck != 'false'
-        run: vp run typecheck
-
       - name: Install Linux desktop helper build libraries
-        if: needs.changes.outputs.build != 'false'
         run: |
           sudo apt-get update -o Acquire::Languages=none
           sudo apt-get install -y --no-install-recommends libsecret-1-dev pkg-config
 
       - name: Build web, server, and desktop bundles
-        if: needs.changes.outputs.build != 'false'
         run: vp run build:desktop
 
       - name: Verify preload bundle output
-        if: needs.changes.outputs.build != 'false'
         run: node apps/desktop/scripts/verify-preload-bundle.mjs
 
   test_packages:
@@ -313,7 +305,7 @@ jobs:
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           echo "$RESULTS" | jq -e '.changes.outputs as $gates
             | {
-                typecheck_and_build: ["typecheck", "build"],
+                typecheck_and_build: ["build"],
                 test_packages: ["test"]
               } as $renamed
             | all(to_entries[];

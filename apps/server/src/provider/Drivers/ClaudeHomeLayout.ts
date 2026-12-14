@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Windows unprivileged directory junctions require node:fs symlink('junction').
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Windows unprivileged directory junctions require node:fs symlink('junction').
 import * as NodeFS from "node:fs";
 
 import type { ClaudeSettings } from "@t3tools/contracts";

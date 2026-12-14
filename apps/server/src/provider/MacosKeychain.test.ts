@@ -35,18 +35,19 @@ function makeFakeFfi(options?: {
     return symAddr;
   };
 
+  const fakeDataType = {
+    String: 0,
+    I32: 1,
+    Void: 7,
+    I64: 8,
+    U8: 9,
+    U8Array: 10,
+    U64: 12,
+    BigInt: 16,
+    U32: 20,
+  };
   const ffi: FfiBinding = {
-    DataType: {
-      String: 0,
-      I32: 1,
-      Void: 7,
-      I64: 8,
-      U8: 9,
-      U8Array: 10,
-      U64: 12,
-      BigInt: 16,
-      U32: 20,
-    } as FfiBinding["DataType"],
+    DataType: fakeDataType as unknown as FfiBinding["DataType"],
     open: () => {},
     load: (({
       library,
