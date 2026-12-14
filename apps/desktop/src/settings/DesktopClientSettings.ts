@@ -64,11 +64,19 @@ export class DesktopClientSettings extends Context.Service<
   }
 >()("@t3tools/desktop/settings/DesktopClientSettings") {}
 
+const emptyOrZeroFilled = /^\0*$/;
+
 const readClientSettings = (
   fileSystem: FileSystem.FileSystem,
   settingsPath: string,
 ): Effect.Effect<Option.Option<ClientSettings>, DesktopClientSettingsReadError> =>
   fileSystem.readFileString(settingsPath).pipe(
+    // An external writer may have truncated the file and not yet written the new contents.
+    Effect.flatMap((raw) =>
+      emptyOrZeroFilled.test(raw)
+        ? fileSystem.readFileString(settingsPath).pipe(Effect.delay("100 millis"))
+        : Effect.succeed(raw),
+    ),
     Effect.asSome,
     Effect.catchTags({
       PlatformError: (cause) =>
@@ -93,7 +101,7 @@ const readClientSettings = (
         onSome: (raw) => {
           // An interrupted save on Windows can leave the file empty or filled with NULs.
           // Any other content may contain recoverable preferences, so keep failing closed.
-          if (/^\0*$/.test(raw)) {
+          if (emptyOrZeroFilled.test(raw)) {
             return Effect.logWarning("Ignoring empty or zero-filled desktop client settings.").pipe(
               Effect.annotateLogs({ settingsPath }),
               Effect.as(Option.none<ClientSettings>()),
@@ -146,6 +154,15 @@ export const make = Effect.gen(function* () {
       yield* writeFileStringAtomically({ filePath: settingsPath, contents: `${encoded}\n` }).pipe(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
+        Effect.tapError(({ reason }) =>
+          Effect.logWarning("Could not write desktop client settings.").pipe(
+            Effect.annotateLogs({
+              settingsPath,
+              fileSystemMethod: reason.method,
+              fileSystemError: reason._tag,
+            }),
+          ),
+        ),
         Effect.mapError(
           (cause) =>
             new DesktopClientSettingsWriteError({
