@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- node:sqlite reads the VS Code IDE state database read-only, and node:module loads ffi-rs in single-executable builds.
 import * as NodeModule from "node:module";
 import * as NodeSqlite from "node:sqlite";
 

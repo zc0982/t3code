@@ -88,7 +88,6 @@ import {
   presentProviderGoal,
   providerGoalControls,
 } from "@t3tools/client-runtime/state/thread-execution";
-import { resolveSubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
 import {
   formatModelSelectionEffort,
   type ProviderSubagentStatus,
@@ -222,7 +221,8 @@ import {
   type FloatingWorkingStatus,
 } from "./floating-working-status";
 import { ThreadGoalSheet } from "./ThreadGoalSheet";
-import type { ThreadStatusLineModel } from "./thread-context-divider";
+import { ThreadStatusLine, type ThreadStatusLineModel } from "./thread-context-divider";
+import { backgroundWorkNeedsUserAction } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import {
   derivePendingUserInputMaxHeight,
   ESTIMATED_KEYBOARD_HEIGHT,
@@ -237,7 +237,7 @@ import {
 import { ComposerPopoverHost } from "./ComposerPopoverHost";
 import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
-import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
+import { useThreadHasSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
@@ -269,6 +269,9 @@ export interface ThreadDetailScreenProps {
   readonly selectedThread: EnvironmentThreadShell;
   /** Use this for detail reads; it stays null until queued creation reaches the server. */
   readonly selectedThreadDetailRef: ScopedThreadRef | null;
+  readonly sideChats?: ReadonlyArray<EnvironmentThreadShell>;
+  readonly onCloseSideChats?: (() => void) | undefined;
+  readonly onCloseBackground?: (() => void) | undefined;
   readonly onOpenAgentsInspector?: () => void;
   readonly contentPresentation: ThreadContentPresentation;
   /** The thread's cached messages are checking in; see `ThreadFeedProps.syncing`. */
@@ -572,8 +575,7 @@ function ThreadDetailBody(
     ? (preferences.value.toolCallVisibility ?? "showAll")
     : "showAll";
   const queuedCount = useThreadQueuedCount(props.selectedThreadDetailRef);
-  const turnSubagents = useThreadTurnSubagents(props.selectedThreadDetailRef);
-  const agentsSegment = resolveSubagentPillSegment(turnSubagents, messages);
+  const hasSubagents = useThreadHasSubagents(props.selectedThreadDetailRef);
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
   const composerEditorRef = props.draftMode?.editorRef ?? defaultComposerEditorRef;
   const isProviderSubagent = isProviderNativeSubagentThread(props.selectedThread.source);
@@ -827,10 +829,11 @@ function ThreadDetailBody(
     }
     setGoalCommandPending(false);
   };
-  const pendingBackgroundWork = presentPendingBackgroundWork(
-    props.selectedThread.pendingBackgroundTasks,
-    messages,
-  );
+  const tasks = props.selectedThread.pendingBackgroundTasks;
+  const pendingBackgroundWork =
+    props.onCloseBackground || backgroundWorkNeedsUserAction(tasks)
+      ? presentPendingBackgroundWork(tasks, messages)
+      : null;
   const extensionStatus = props.extensionStatuses?.length
     ? {
         label: `Pi · ${props.extensionStatuses.map((status) => status.text).join(" · ")}`,
@@ -852,6 +855,7 @@ function ThreadDetailBody(
         .join(", ")}`,
       onOpen: () => {
         Keyboard.dismiss();
+        props.onCloseBackground?.();
         navigation.navigate("ThreadBackgroundWork", {
           environmentId: props.environmentId,
           threadId: props.selectedThread.id,
@@ -906,7 +910,9 @@ function ThreadDetailBody(
       },
     };
   })();
-  const statusLines = [backgroundLine, lifecycleLine].filter((line) => line !== null);
+  const statusLines = [props.onCloseBackground ? null : backgroundLine, lifecycleLine].filter(
+    (line) => line !== null,
+  );
   const goalPresentation =
     props.selectedThread.goal !== null && contentPresentationKind === "ready"
       ? presentProviderGoal(props.selectedThread.goal, props.activeThreadBusy, messages)
@@ -1033,11 +1039,7 @@ function ThreadDetailBody(
   })();
   const showWorkingControl = floatingStatus !== null;
   const showFloatingStatus =
-    showWorkingControl ||
-    queuedCount > 0 ||
-    agentsSegment !== null ||
-    devicePreviewCount > 0 ||
-    browserTabCount > 0;
+    showWorkingControl || queuedCount > 0 || devicePreviewCount > 0 || browserTabCount > 0;
   const selectedThreadFeed = props.selectedThreadFeed;
   // A palette message result opens the thread at that message: earlier
   // history loads until the message is in the feed, which then scrolls to it.
@@ -1630,7 +1632,7 @@ function ThreadDetailBody(
   };
 
   const showScrollToEndButton = !props.draftMode && contentPresentationKind === "ready" && !isAtEnd;
-  const { themeAppearance } = useAppearancePreferences();
+  const { themeAppearance, themeVariables } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
 
   const clearFeedLongPress = () => {
@@ -1746,6 +1748,22 @@ function ThreadDetailBody(
                     detailRef={props.selectedThreadDetailRef}
                     workspaceRoot={props.threadCwd}
                     feed={props.selectedThreadFeed}
+                    childThreadInputs={childThreadInputs}
+                    onOpenAgents={
+                      hasSubagents
+                        ? () => {
+                            Keyboard.dismiss();
+                            if (props.onOpenAgentsInspector) {
+                              props.onOpenAgentsInspector();
+                              return;
+                            }
+                            navigation.navigate("ThreadAgents", {
+                              environmentId: props.environmentId,
+                              threadId: props.selectedThread.id,
+                            });
+                          }
+                        : undefined
+                    }
                     pendingHandoff={props.pendingHandoff}
                     statusLines={statusLines}
                     footer={
@@ -1914,18 +1932,6 @@ function ThreadDetailBody(
                     }
                     showScrollToEnd={showScrollToEndButton}
                     onScrollToEnd={handleScrollToEnd}
-                    agents={agentsSegment}
-                    onOpenAgents={() => {
-                      Keyboard.dismiss();
-                      if (props.onOpenAgentsInspector) {
-                        props.onOpenAgentsInspector();
-                        return;
-                      }
-                      navigation.navigate("ThreadAgents", {
-                        environmentId: props.environmentId,
-                        threadId: props.selectedThread.id,
-                      });
-                    }}
                     queuedCount={queuedCount}
                     onOpenQueue={() => {
                       Keyboard.dismiss();
@@ -1979,12 +1985,19 @@ function ThreadDetailBody(
                       threadRef={props.selectedThreadDetailRef}
                       canOperateThread={props.canOperateThread}
                     />
-                    {props.draftMode ? null : (
+                    {props.sideChats?.length ? (
                       <ThreadSideChatsRow
-                        environmentId={props.environmentId}
-                        threadId={props.selectedThread.id}
+                        sideChats={props.sideChats}
+                        onClose={props.onCloseSideChats}
                       />
-                    )}
+                    ) : null}
+                    {props.onCloseBackground && backgroundLine ? (
+                      <ThreadStatusLine
+                        line={backgroundLine}
+                        iconColor={themeVariables["--color-icon-subtle"]}
+                        onClose={props.onCloseBackground}
+                      />
+                    ) : null}
                     {props.feedbackSubmissions.map((submission) => (
                       <ComposerFeedback
                         key={submission.id}

@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- fixtures write a native state.vscdb database.
 import * as NodeSqlite from "node:sqlite";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -131,16 +130,17 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("antigravityLocal
     let currentBlob = Buffer.alloc(0);
 
     let throwOnBlobRead = false;
+    const fakeDataType = {
+      I32: 1,
+      U32: 20,
+      U64: 12,
+      U8Array: 10,
+      WString: 15,
+      BigInt: 16,
+      Void: 7,
+    };
     const mockFfi: WindowsCredentialFfi = {
-      DataType: {
-        I32: 1,
-        U32: 20,
-        U64: 12,
-        U8Array: 10,
-        WString: 15,
-        BigInt: 16,
-        Void: 7,
-      } as WindowsCredentialFfi["DataType"],
+      DataType: fakeDataType as unknown as WindowsCredentialFfi["DataType"],
       open: () => {},
       load: ((params: {
         library: string;
