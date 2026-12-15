@@ -1,8 +1,7 @@
 import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts";
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
-import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
 import * as Context from "effect/Context";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -40,14 +39,7 @@ export class DesktopClientSettingsReadError extends Schema.TaggedError<DesktopCl
   }
 }
 
-const DesktopClientSettingsWriteOperation = Schema.Literals([
-  "create-temporary-file-name",
-  "resolve-symlink",
-  "encode-document",
-  "create-directory",
-  "write-temporary-file",
-  "replace-settings-file",
-]);
+const DesktopClientSettingsWriteOperation = Schema.Literals(["encode-document", "write-file"]);
 
 export class DesktopClientSettingsWriteError extends Schema.TaggedError<DesktopClientSettingsWriteError>()(
   "DesktopClientSettingsWriteError",
@@ -72,11 +64,18 @@ export class DesktopClientSettings extends Context.Service<
   }
 >()("@t3tools/desktop/settings/DesktopClientSettings") {}
 
+const emptyOrZeroFilled = /^\0*$/;
+
 const readClientSettings = (
   fileSystem: FileSystem.FileSystem,
   settingsPath: string,
 ): Effect.Effect<Option.Option<ClientSettings>, DesktopClientSettingsReadError> =>
   fileSystem.readFileString(settingsPath).pipe(
+    // An external writer may have truncated the file and not yet written the new contents.
+    Effect.filterOrElse(
+      (raw) => !emptyOrZeroFilled.test(raw),
+      () => fileSystem.readFileString(settingsPath).pipe(Effect.delay("100 millis")),
+    ),
     Effect.asSome,
     Effect.catchTags({
       PlatformError: (cause) =>
@@ -98,8 +97,16 @@ const readClientSettings = (
     Effect.flatMap(
       Option.match({
         onNone: () => Effect.succeed(Option.none<ClientSettings>()),
-        onSome: (raw) =>
-          decodeClientSettingsJson(raw).pipe(
+        onSome: (raw) => {
+          // An interrupted save on Windows can leave the file empty or filled with NULs.
+          // Any other content may contain recoverable preferences, so keep failing closed.
+          if (emptyOrZeroFilled.test(raw)) {
+            return Effect.logWarning("Ignoring empty or zero-filled desktop client settings.").pipe(
+              Effect.annotateLogs({ settingsPath }),
+              Effect.as(Option.none<ClientSettings>()),
+            );
+          }
+          return decodeClientSettingsJson(raw).pipe(
             Effect.asSome,
             Effect.catchTags({
               SchemaError: (cause) =>
@@ -116,97 +123,52 @@ const readClientSettings = (
                   ),
                 ),
             }),
-          ),
+          );
+        },
       }),
     ),
   );
-
-const writeClientSettings = Effect.fnUntraced(function* (input: {
-  readonly fileSystem: FileSystem.FileSystem;
-  readonly path: Path.Path;
-  readonly settingsPath: string;
-  readonly settings: ClientSettings;
-  readonly suffix: string;
-}): Effect.fn.Return<void, DesktopClientSettingsWriteError> {
-  const targetPath = yield* resolveSymlinkTarget(input.settingsPath).pipe(
-    Effect.provideService(FileSystem.FileSystem, input.fileSystem),
-    Effect.provideService(Path.Path, input.path),
-    Effect.mapError(
-      (cause) =>
-        new DesktopClientSettingsWriteError({
-          operation: "resolve-symlink",
-          path: input.settingsPath,
-          cause,
-        }),
-    ),
-  );
-  const directory = input.path.dirname(targetPath);
-  const tempPath = `${targetPath}.${process.pid}.${input.suffix}.tmp`;
-  const encoded = yield* encodeClientSettingsJson(input.settings).pipe(
-    Effect.mapError(
-      (cause) =>
-        new DesktopClientSettingsWriteError({
-          operation: "encode-document",
-          path: input.settingsPath,
-          cause,
-        }),
-    ),
-  );
-  yield* input.fileSystem.makeDirectory(directory, { recursive: true }).pipe(
-    Effect.mapError(
-      (cause) =>
-        new DesktopClientSettingsWriteError({
-          operation: "create-directory",
-          path: directory,
-          cause,
-        }),
-    ),
-  );
-  yield* Effect.gen(function* () {
-    yield* input.fileSystem.writeFileString(tempPath, `${encoded}\n`).pipe(
-      Effect.mapError(
-        (cause) =>
-          new DesktopClientSettingsWriteError({
-            operation: "write-temporary-file",
-            path: tempPath,
-            cause,
-          }),
-      ),
-    );
-    yield* input.fileSystem.rename(tempPath, targetPath).pipe(
-      Effect.mapError(
-        (cause) =>
-          new DesktopClientSettingsWriteError({
-            operation: "replace-settings-file",
-            path: input.settingsPath,
-            cause,
-          }),
-      ),
-    );
-  }).pipe(Effect.ensuring(input.fileSystem.remove(tempPath, { force: true }).pipe(Effect.ignore)));
-});
 
 export const make = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const random = yield* SecureRandom.SecureRandom;
+  const settingsPath = environment.clientSettingsPath;
 
   return DesktopClientSettings.of({
-    get: readClientSettings(fileSystem, environment.clientSettingsPath).pipe(
+    get: readClientSettings(fileSystem, settingsPath).pipe(
       Effect.withSpan("desktop.clientSettings.get"),
     ),
-    set: Effect.fn("desktop.clientSettings.set")(function (settings) {
-      return random.uuidV4().pipe(
-        Effect.map((uuid) => uuid.replace(/-/g, "")),
-        Effect.flatMap((suffix) =>
-          writeClientSettings({
-            fileSystem,
-            path,
-            settingsPath: environment.clientSettingsPath,
-            settings,
-            suffix,
-          }),
+    set: Effect.fn("desktop.clientSettings.set")(function* (settings) {
+      const encoded = yield* encodeClientSettingsJson(settings).pipe(
+        Effect.mapError(
+          (cause) =>
+            new DesktopClientSettingsWriteError({
+              operation: "encode-document",
+              path: settingsPath,
+              cause,
+            }),
+        ),
+      );
+      yield* writeFileStringAtomically({ filePath: settingsPath, contents: `${encoded}\n` }).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+        Effect.tapError(({ reason }) =>
+          Effect.logWarning("Could not write desktop client settings.").pipe(
+            Effect.annotateLogs({
+              settingsPath,
+              fileSystemMethod: reason.method,
+              fileSystemError: reason._tag,
+            }),
+          ),
+        ),
+        Effect.mapError(
+          (cause) =>
+            new DesktopClientSettingsWriteError({
+              operation: "write-file",
+              path: settingsPath,
+              cause,
+            }),
         ),
       );
     }),

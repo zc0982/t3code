@@ -2,12 +2,15 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
@@ -185,27 +188,77 @@ describe("DesktopClientSettings", () => {
     ),
   );
 
-  it.effect.each([{ label: "malformed JSON", contents: "{not-json" }])(
-    "reports $label without treating the settings file as absent",
-    (document) =>
-      withClientSettings(
-        Effect.gen(function* () {
-          const environment = yield* DesktopEnvironment.DesktopEnvironment;
-          const fileSystem = yield* FileSystem.FileSystem;
-          const settings = yield* DesktopClientSettings.DesktopClientSettings;
-          yield* fileSystem.makeDirectory(environment.stateDir, { recursive: true });
-          yield* fileSystem.writeFileString(environment.clientSettingsPath, document.contents);
+  it.effect.each([
+    { label: "empty", contents: "", restored: false },
+    { label: "zero-filled", contents: "\0".repeat(2873), restored: false },
+    { label: "temporarily empty", contents: "", restored: true },
+  ])("rechecks $label settings before falling back to defaults", (document) =>
+    withClientSettings(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const firstRead = yield* Deferred.make<void>();
+        const settings = yield* DesktopClientSettings.make.pipe(
+          Effect.provideService(
+            FileSystem.FileSystem,
+            FileSystem.FileSystem.of({
+              ...fileSystem,
+              readFileString: (path) =>
+                fileSystem
+                  .readFileString(path)
+                  .pipe(Effect.tap(Deferred.succeed(firstRead, undefined))),
+            }),
+          ),
+        );
+        yield* fileSystem.makeDirectory(environment.stateDir, { recursive: true });
+        yield* fileSystem.writeFileString(environment.clientSettingsPath, document.contents);
 
-          const error = yield* settings.get.pipe(Effect.flip);
-          assert.instanceOf(error, DesktopClientSettings.DesktopClientSettingsReadError);
-          assert.equal(error.operation, "decode-document");
-          assert.equal(error.path, environment.clientSettingsPath);
-          assert.instanceOf(error.cause, Schema.SchemaError);
-          assert.equal(
-            yield* fileSystem.readFileString(environment.clientSettingsPath),
-            document.contents,
-          );
-        }),
-      ),
+        const pending = yield* Effect.forkChild(settings.get);
+        yield* Deferred.await(firstRead);
+        const saved = { ...clientSettings, onboardingCompletedAt: "2026-09-05T12:00:00.000Z" };
+        if (document.restored) {
+          yield* settings.set(saved);
+        }
+        yield* TestClock.adjust("100 millis");
+        const result = yield* Fiber.join(pending);
+        if (document.restored) {
+          assert.deepEqual(result, Option.some(saved));
+          return;
+        }
+        assert.deepEqual(result, Option.none());
+        assert.equal(
+          yield* fileSystem.readFileString(environment.clientSettingsPath),
+          document.contents,
+        );
+        yield* settings.set(saved);
+        const restarted = yield* DesktopClientSettings.make;
+        assert.deepEqual(yield* restarted.get, Option.some(saved));
+      }),
+    ),
+  );
+
+  it.effect.each([
+    { label: "malformed JSON", contents: "{not-json" },
+    { label: "partially zero-filled JSON", contents: '\0{"timestampFormat":"12-hour"}\0' },
+  ])("reports $label without treating the settings file as absent", (document) =>
+    withClientSettings(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const settings = yield* DesktopClientSettings.DesktopClientSettings;
+        yield* fileSystem.makeDirectory(environment.stateDir, { recursive: true });
+        yield* fileSystem.writeFileString(environment.clientSettingsPath, document.contents);
+
+        const error = yield* settings.get.pipe(Effect.flip);
+        assert.instanceOf(error, DesktopClientSettings.DesktopClientSettingsReadError);
+        assert.equal(error.operation, "decode-document");
+        assert.equal(error.path, environment.clientSettingsPath);
+        assert.instanceOf(error.cause, Schema.SchemaError);
+        assert.equal(
+          yield* fileSystem.readFileString(environment.clientSettingsPath),
+          document.contents,
+        );
+      }),
+    ),
   );
 });
