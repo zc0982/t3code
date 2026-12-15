@@ -72,10 +72,9 @@ const readClientSettings = (
 ): Effect.Effect<Option.Option<ClientSettings>, DesktopClientSettingsReadError> =>
   fileSystem.readFileString(settingsPath).pipe(
     // An external writer may have truncated the file and not yet written the new contents.
-    Effect.flatMap((raw) =>
-      emptyOrZeroFilled.test(raw)
-        ? fileSystem.readFileString(settingsPath).pipe(Effect.delay("100 millis"))
-        : Effect.succeed(raw),
+    Effect.filterOrElse(
+      (raw) => !emptyOrZeroFilled.test(raw),
+      () => fileSystem.readFileString(settingsPath).pipe(Effect.delay("100 millis")),
     ),
     Effect.asSome,
     Effect.catchTags({
