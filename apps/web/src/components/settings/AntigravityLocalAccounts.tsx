@@ -12,10 +12,9 @@ import type {
   ProviderInstanceId,
   ServerProvider,
 } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
-import { m } from "~/i18n/messages";
 import { ensureLocalApi } from "../../localApi";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -43,6 +42,7 @@ export function AntigravityLocalAccounts({
   readonly mayHoldSignIn: boolean;
   readonly authRevision: string;
 }) {
+  const m = useMessages();
   const gt = useGT();
   const canScan = useAtomValue(
     serverEnvironment.antigravityScanLocalAccounts.permissionAtom(environmentId),

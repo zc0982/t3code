@@ -21,10 +21,9 @@ import {
   type EnvironmentId,
   type ProviderInstanceConfig,
 } from "@t3tools/contracts";
-import { msg, T, useGT, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { AlertTriangleIcon, FolderSearchIcon } from "lucide-react";
 
-import { m } from "~/i18n/messages";
 import {
   useEnvironmentSettings,
   usePersistEnvironmentProviderInstanceMutation,
@@ -92,6 +91,7 @@ function ClaudeScannedAccountsDialogBody({
   onAccountAdded,
   onAccountAdopted,
 }: ClaudeScannedAccountsDialogProps) {
+  const m = useMessages();
   const gt = useGT();
   const registry = useContext(RegistryContext);
   const settings = useEnvironmentSettings(environmentId);
@@ -169,7 +169,7 @@ function ClaudeScannedAccountsDialogBody({
     return () => {
       scanSeqRef.current += 1;
     };
-  }, [environmentId, registry]);
+  }, [environmentId, m, registry]);
 
   const triggerRescan = (overrideExtraDir?: string) => {
     setScanning(true);
