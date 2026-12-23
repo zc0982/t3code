@@ -403,6 +403,8 @@ export const prepareDesktopSshEnvironment = Effect.fn("web.connectionPlatform.ss
 );
 
 const analyticsDevice = {
+  enabled: () => false,
+  labs: () => [] as ReadonlyArray<string>,
   id: Effect.succeedNone,
 };
 

@@ -11,40 +11,63 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const answers = (...values: Array<boolean | null>) => {
+function answers(...values: ReadonlyArray<boolean | null>): () => boolean | null {
   let call = 0;
   return () => values[Math.min(call++, values.length - 1)] ?? null;
-};
+}
+
+interface RelayTelemetryCase {
+  readonly surface: string;
+  readonly desktopBridge: { readonly getRelayTelemetryEnabled: () => boolean | null } | undefined;
+  readonly tier?: "off" | "minimal" | "full" | null;
+  readonly server?: boolean | null;
+  readonly location?: { readonly origin: string };
+  readonly exports: boolean;
+}
+
+const cases: ReadonlyArray<RelayTelemetryCase> = [
+  {
+    surface: "desktop opt-out",
+    desktopBridge: { getRelayTelemetryEnabled: () => false },
+    exports: false,
+  },
+  {
+    surface: "desktop enabled",
+    desktopBridge: { getRelayTelemetryEnabled: () => true },
+    exports: false,
+  },
+  {
+    surface: "desktop enabled while this device's level is still loading",
+    desktopBridge: { getRelayTelemetryEnabled: () => true },
+    tier: null,
+    exports: false,
+  },
+  {
+    surface: "desktop enabled with this device at Off",
+    desktopBridge: { getRelayTelemetryEnabled: () => true },
+    tier: "off",
+    exports: false,
+  },
+  {
+    surface: "desktop opt-out found in the login shell",
+    desktopBridge: { getRelayTelemetryEnabled: answers(null, false, true) },
+    exports: false,
+  },
+  {
+    surface: "browser before its server has answered",
+    desktopBridge: undefined,
+    exports: false,
+  },
+  {
+    surface: "browser whose server opted out",
+    desktopBridge: undefined,
+    server: false,
+    exports: false,
+  },
+];
 
 describe("web runtime relay telemetry policy", () => {
-  it.each([
-    {
-      surface: "desktop opt-out",
-      desktopBridge: { getRelayTelemetryEnabled: () => false },
-      exports: false,
-    },
-    {
-      surface: "desktop enabled",
-      desktopBridge: { getRelayTelemetryEnabled: () => true },
-      exports: false,
-    },
-    {
-      surface: "desktop opt-out found in the login shell",
-      desktopBridge: { getRelayTelemetryEnabled: answers(null, false, true) },
-      exports: false,
-    },
-    {
-      surface: "browser before its server has answered",
-      desktopBridge: undefined,
-      exports: false,
-    },
-    {
-      surface: "browser whose server opted out",
-      desktopBridge: undefined,
-      server: false,
-      exports: false,
-    },
-  ])("applies $surface before the first relay span", async (surface) => {
+  it.each(cases)("applies $surface before the first relay span", async (surface) => {
     const { desktopBridge, exports } = surface;
     vi.resetModules();
     vi.stubEnv("T3CODE_TELEMETRY_ENABLED", "false");
@@ -63,9 +86,10 @@ describe("web runtime relay telemetry policy", () => {
     // Re-import after setting runtime policy: static initialization creates the exporter layer.
     const { runtime: freshRuntime } = await import("./runtime");
     const { setDelegate } = await import("../observability/clientTracer");
-    if ("server" in surface) {
-      (await import("../cloud/publicConfig")).setServerRelayTelemetry(surface.server);
-    }
+    const publicConfig = await import("../cloud/publicConfig");
+    if ("server" in surface) publicConfig.setServerRelayTelemetry(surface.server);
+    // Relay traces also need this device's own telemetry level.
+    publicConfig.setClientTelemetryTier("tier" in surface ? surface.tier : "minimal");
     const userSpans: Array<string> = [];
 
     try {

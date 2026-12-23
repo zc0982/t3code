@@ -3,6 +3,7 @@ import {
   deriveInstanceId,
 } from "@t3tools/client-runtime/provider-instance-ids";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { isProviderCheckPending } from "@t3tools/client-runtime/state/provider-instance-display";
 import { useMessages, useGT } from "gt-react-native";
 import type { MenuAction } from "@react-native-menu/menu";
 import {
@@ -95,9 +96,11 @@ export function ClaudeAccount({
       ? gt`Signed in`
       : provider.auth.status === "unauthenticated"
         ? gt`Not signed in`
-        : !provider.installed
-          ? gt`Not installed`
-          : null;
+        : isProviderCheckPending(provider)
+          ? gt`Checking…`
+          : !provider.installed
+            ? gt`Not installed`
+            : null;
   const removable =
     provider.instanceId !== DEFAULT_CLAUDE_INSTANCE_ID &&
     !isManagedSettingPath(

@@ -21,6 +21,18 @@ export interface RelayClientTracingResource {
   readonly attributes?: Readonly<Record<string, string>> | undefined;
 }
 
+export interface RelayTracingConsent {
+  readonly current: () => number | null;
+  readonly update: () => void;
+}
+
+export function makeConsent(_isAllowed: () => boolean): RelayTracingConsent {
+  return {
+    current: () => null,
+    update: () => {},
+  };
+}
+
 export class RelayClientTracer extends Context.Reference(
   "@t3tools/shared/relayTracing/RelayClientTracer",
   {
@@ -65,7 +77,7 @@ export const withLocalTracing = <A, E, R>(effect: Effect.Effect<A, E, R>): Effec
 export function layer(
   _config: RelayClientTracingConfig | null,
   _resource: RelayClientTracingResource,
-  _options?: { readonly isEnabled?: () => boolean },
+  _options?: { readonly consent?: RelayTracingConsent },
 ): Layer.Layer<never, never, HttpClient.HttpClient> {
   return Layer.succeed(RelayClientTracer, Option.none());
 }

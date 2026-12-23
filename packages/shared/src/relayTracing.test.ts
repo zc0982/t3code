@@ -8,6 +8,7 @@ import { vi } from "vite-plus/test";
 
 import {
   layer,
+  makeConsent,
   RelayClientTracer,
   withLocalTracing,
   withRelayClientTracing,
@@ -49,66 +50,53 @@ describe("withRelayClientTracing", () => {
   );
 });
 
-it.effect(
-  "never exports relay spans or calls fetch even when config and isEnabled are provided",
-  () => {
-    const fetchFn = vi.fn<typeof fetch>(async () => new Response(null, { status: 202 }));
-    return Effect.void.pipe(
-      Effect.withSpan("relay.request"),
-      withRelayClientTracing,
-      Effect.andThen(Effect.service(RelayClientTracer)),
-      Effect.map((tracer) => {
-        expect(Option.isNone(tracer)).toBe(true);
-      }),
-      Layer.effectDiscard,
-      Layer.provide(
-        layer(
-          { tracesUrl: "https://traces.example.com", tracesDataset: "relay", tracesToken: "token" },
-          { serviceName: "t3code-test", runtime: "node", serviceInstanceId: "id", client: "test" },
-          { isEnabled: () => true },
-        ),
+it.effect("keeps consent disabled and never exports relay spans or calls fetch", () => {
+  const fetchFn = vi.fn<typeof fetch>(async () => new Response(null, { status: 202 }));
+  const consent = makeConsent(() => true);
+  expect(consent.current()).toBeNull();
+  consent.update();
+  expect(consent.current()).toBeNull();
+
+  return Effect.void.pipe(
+    Effect.withSpan("relay.request"),
+    withRelayClientTracing,
+    Effect.andThen(Effect.service(RelayClientTracer)),
+    Effect.map((tracer) => {
+      expect(Option.isNone(tracer)).toBe(true);
+      expect(fetchFn).not.toHaveBeenCalled();
+    }),
+    Effect.provide(
+      layer(
+        { tracesUrl: "https://traces.example.com", tracesDataset: "relay", tracesToken: "token" },
+        { serviceName: "t3code-test", runtime: "node", serviceInstanceId: "id", client: "test" },
+        { consent },
+      ).pipe(
+        Layer.provide(FetchHttpClient.layer),
+        Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetchFn)),
       ),
-      Layer.provide(FetchHttpClient.layer),
-      Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetchFn)),
-      Layer.build,
-      Effect.scoped,
-      Effect.andThen(
-        Effect.sync(() => {
-          expect(fetchFn).not.toHaveBeenCalled();
-        }),
-      ),
-    );
-  },
-);
+    ),
+  );
+});
 
 describe("withLocalTracing", () => {
-  it.effect("keeps local work inside a relay span off the product tracer", () =>
+  it.effect("keeps spans inside withLocalTracing on the local tracer", () =>
     Effect.gen(function* () {
-      const localSpans: Array<string> = [];
+      const userSpans: Array<string> = [];
       const productSpans: Array<string> = [];
-      const localTracer = collectingTracer(localSpans);
+      const userTracer = collectingTracer(userSpans);
       const productTracer = collectingTracer(productSpans);
 
       yield* Effect.void.pipe(
-        Effect.withSpan("relay.connection.nested"),
-        Effect.andThen(
-          Effect.void.pipe(
-            Effect.withSpan("sql.execute"),
-            Effect.withSpan("ServerSecretStore.get"),
-            withLocalTracing,
-          ),
-        ),
-        Effect.withSpan("environment.orchestration.threadSnapshot"),
+        Effect.withSpan("local.operation"),
+        withLocalTracing,
+        Effect.withSpan("relay.operation"),
         withRelayClientTracing,
         Effect.provideService(RelayClientTracer, Option.some(productTracer)),
-        Effect.withTracer(localTracer),
+        Effect.withTracer(userTracer),
       );
 
-      expect(productSpans).toEqual([
-        "relay.connection.nested",
-        "environment.orchestration.threadSnapshot",
-      ]);
-      expect(localSpans).toEqual(["sql.execute", "ServerSecretStore.get"]);
+      expect(userSpans).toEqual(["local.operation"]);
+      expect(productSpans).toEqual(["relay.operation"]);
     }),
   );
 });
