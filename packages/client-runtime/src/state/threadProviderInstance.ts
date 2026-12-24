@@ -1,5 +1,5 @@
 import {
-  resolveOfficialAcpRegistryIconUrl,
+  resolveProviderIconUrl,
   type EnvironmentId,
   type ProviderDriverKind,
 } from "@t3tools/contracts";
@@ -75,7 +75,7 @@ export function providerInstanceNameLabel(props: {
 }): string | null {
   return props.showBadge &&
     props.provider === "acpRegistry" &&
-    resolveOfficialAcpRegistryIconUrl(props.iconUrl) === null
+    resolveProviderIconUrl(props.iconUrl) === null
     ? props.displayName
     : null;
 }

@@ -50,6 +50,7 @@ import {
   liveThoughtLine,
   workEntryHiddenByToolCallVisibility,
   workEntryIsFoldableTrailingActivity,
+  interleavedPlaceholderMessageIds,
 } from "@t3tools/client-runtime/work-log/presentation";
 import {
   deriveRevertTurnCountByUserMessageId,
@@ -1061,6 +1062,18 @@ function timelineEntryIsSteer(entry: TimelineEntry): boolean {
   );
 }
 
+function isPendingSteerTimelineEntry(
+  entry: TimelineEntry,
+  unsettledRunId: RunId | null,
+): entry is Extract<TimelineEntry, { kind: "message" }> {
+  return (
+    entry.kind === "message" &&
+    (entry.optimistic === true ||
+      (entry.projectedItem?.item.status === "pending" && entry.message.runId === unsettledRunId)) &&
+    timelineEntryIsSteer(entry)
+  );
+}
+
 export function timelineEntryStartsResponse(entry: TimelineEntry): boolean {
   return (
     (entry.kind === "message" && entry.message.role === "user" && !timelineEntryIsSteer(entry)) ||
@@ -1870,19 +1883,44 @@ function timelineRowEntries(
   >,
 ) {
   const visibility = input.toolCallVisibility ?? "showAll";
-  const entries = withoutSupersededBlankReplies(input.timelineEntries);
-  let shown = entries;
+  const unsettledRunId = deriveUnsettledRunId(input.latestRun ?? null, input.runningRunId ?? null);
+  const activeEntries = input.timelineEntries.filter(
+    (entry) => !isPendingSteerTimelineEntry(entry, unsettledRunId),
+  );
+  const entries = withoutSupersededBlankReplies(activeEntries);
+  const placeholderIds = interleavedPlaceholderMessageIds(entries, (entry) =>
+    entry.kind === "work"
+      ? { type: "work", runId: entry.entry.runId ?? null }
+      : entry.kind === "message"
+        ? {
+            type: "message",
+            id: entry.id,
+            runId: entry.message.runId ?? null,
+            role: entry.message.role,
+            text: entry.message.text,
+            streaming: entry.message.streaming,
+            hasAttachments: (entry.message.attachments?.length ?? 0) > 0,
+          }
+        : { type: "other" },
+  );
+  const withoutPlaceholders =
+    placeholderIds.size === 0
+      ? entries
+      : entries.filter((entry) => entry.kind !== "message" || !placeholderIds.has(entry.id));
+  let shown = withoutPlaceholders;
   if (visibility === "zen") {
     const answering = input.isWorking && input.latestRun?.turnEnded !== true;
     const answeringRunId = answering
       ? deriveUnsettledRunId(input.latestRun ?? null, input.runningRunId ?? null)
       : null;
-    const answeringFrom = answering ? lastResponseBoundaryIndex(entries) + 1 : entries.length;
-    const terminalIds = deriveTerminalAssistantMessageIds(entries);
-    const steerAnswerIds = deriveInFlightSteerAnswerIds(entries);
-    const retainedReplyIds = retainedAssistantReplyEntryIds(entries);
-    const foldRetainedIds = deriveFoldRetainedAssistantEntryIds(entries);
-    shown = entries.filter((entry, index) => {
+    const answeringFrom = answering
+      ? lastResponseBoundaryIndex(withoutPlaceholders) + 1
+      : withoutPlaceholders.length;
+    const terminalIds = deriveTerminalAssistantMessageIds(withoutPlaceholders);
+    const steerAnswerIds = deriveInFlightSteerAnswerIds(withoutPlaceholders);
+    const retainedReplyIds = retainedAssistantReplyEntryIds(withoutPlaceholders);
+    const foldRetainedIds = deriveFoldRetainedAssistantEntryIds(withoutPlaceholders);
+    shown = withoutPlaceholders.filter((entry, index) => {
       if (entry.kind !== "message") {
         return workShownAsFinalAnswerOnly(entry, input.pendingApprovalRequestIds);
       }
@@ -1898,7 +1936,7 @@ function timelineRowEntries(
       );
     });
   } else if (visibility !== "showAll") {
-    shown = entries.filter(
+    shown = withoutPlaceholders.filter(
       (entry) =>
         entry.kind !== "work" ||
         !workEntryHiddenByToolCallVisibility(entry.entry, visibility) ||
@@ -1940,7 +1978,7 @@ function deriveTimelineTurnFolds(
     retainedAssistantReplyEntryIds: new Set([
       ...retainedAssistantReplyEntryIds(timelineEntries),
       ...deriveFoldRetainedAssistantEntryIds(
-        input.timelineEntries,
+        timelineEntries,
         separateSubagentWakeRunIds(input.latestRun ?? null, activeVisualResponseRunIds),
       ),
     ]),
@@ -1977,13 +2015,8 @@ export function deriveMessagesTimelineRows(
   // A pending steer hasn't started a reply yet. Keep the current tools and live
   // thinking row together until the provider places the steer in the transcript.
   const unsettledRunId = deriveUnsettledRunId(input.latestRun ?? null, input.runningRunId ?? null);
-  const isPendingSteer = (
-    entry: TimelineEntry,
-  ): entry is Extract<TimelineEntry, { kind: "message" }> =>
-    entry.kind === "message" &&
-    (entry.optimistic === true ||
-      (entry.projectedItem?.item.status === "pending" && entry.message.runId === unsettledRunId)) &&
-    timelineEntryIsSteer(entry);
+  const isPendingSteer = (entry: TimelineEntry) =>
+    isPendingSteerTimelineEntry(entry, unsettledRunId);
   const pendingSteers = input.timelineEntries.filter(isPendingSteer);
   if (pendingSteers.length) {
     input = {
@@ -2057,7 +2090,7 @@ export function deriveMessagesTimelineRows(
           liveSubagentEntryIds,
           retainedAssistantReplyEntryIds: new Set([
             ...retainedAssistantReplyIds,
-            ...deriveFoldRetainedAssistantEntryIds(input.timelineEntries, separateWakeRunIds),
+            ...deriveFoldRetainedAssistantEntryIds(timelineEntries, separateWakeRunIds),
           ]),
           resolve,
         });

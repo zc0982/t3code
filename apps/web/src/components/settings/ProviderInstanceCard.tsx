@@ -21,6 +21,7 @@ import { Fragment, useState, type ReactElement, type ReactNode } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
   isProviderDriverKind,
+  normalizeProviderIconUrl,
   resolveProviderInstanceEnabled,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
@@ -1076,9 +1077,12 @@ export function ProviderInstanceCard({
           : (readConfigString(instance.config, "agentId") ?? undefined)
       }
       acpRegistryIconUrl={
-        readConfigString(instance.config, "source") === "local"
+        normalizeProviderIconUrl(readConfigString(instance.config, "iconUrl")) ??
+        (readConfigString(instance.config, "source") === "local"
           ? undefined
-          : (readConfigString(instance.config, "registryIconUrl") ?? undefined)
+          : (readConfigString(instance.config, "registryIconUrl") ??
+            liveProvider?.iconUrl ??
+            undefined))
       }
       showBadge={Boolean(accentColor)}
       className="h-5 min-w-5"

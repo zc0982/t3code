@@ -480,6 +480,55 @@ describe("acpRegistrySnapshotReadiness", () => {
     },
   );
 
+  it("uses a configured custom icon URL without special-casing executable names", () => {
+    const snapshotFor = (commandPath: string, iconUrl?: string) =>
+      buildCheckedAcpRegistrySnapshot({
+        ...identity,
+        settings: decodeSettings({
+          source: "local",
+          commandPath,
+          ...(iconUrl === undefined ? {} : { iconUrl }),
+        }),
+        checkedAt: "2026-08-13T10:00:00.000Z",
+        inspection: {
+          status: "ready",
+          agentId: "local",
+          version: null,
+          distribution: "local",
+        },
+      });
+
+    expect(snapshotFor("/Users/test/.local/bin/omp").iconUrl).toBeUndefined();
+    expect(snapshotFor("/custom/launcher", "https://omp.sh/favicon.svg").iconUrl).toBe(
+      "https://omp.sh/favicon.svg",
+    );
+    expect(snapshotFor("test-agent", "http://insecure.example/icon.png").iconUrl).toBeUndefined();
+  });
+
+  it("overrides registry icons only with valid custom icon URLs", () => {
+    const snapshotFor = (iconUrl?: string) =>
+      buildCheckedAcpRegistrySnapshot({
+        ...identity,
+        settings: decodeSettings({
+          source: "registry",
+          agentId: "pi-acp",
+          ...(iconUrl === undefined ? {} : { iconUrl }),
+        }),
+        checkedAt: "2026-08-13T10:00:00.000Z",
+        inspection: {
+          status: "ready",
+          agentId: "pi-acp",
+          version: null,
+          distribution: "npx",
+        },
+      });
+
+    const official = "https://cdn.agentclientprotocol.com/registry/v1/latest/pi-acp.svg";
+    expect(snapshotFor().iconUrl).toBe(official);
+    expect(snapshotFor("https://omp.sh/favicon.svg").iconUrl).toBe("https://omp.sh/favicon.svg");
+    expect(snapshotFor("http://insecure.example/icon.png").iconUrl).toBe(official);
+  });
+
   it("keeps a richer probed catalog when a live session reports one provisional model", () => {
     const provider = providerWithModels(
       [

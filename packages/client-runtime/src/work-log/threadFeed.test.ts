@@ -1,4 +1,5 @@
 import {
+  ChatAttachmentId,
   CheckpointId,
   CheckpointScopeId,
   EnvironmentId,
@@ -768,6 +769,214 @@ function assistantMessage(updatedAt = "2026-06-20T00:00:03.000Z") {
 }
 
 describe("buildThreadFeed", () => {
+  it("merges tool work across interleaved dot-only placeholder replies", () => {
+    const at = (second: number) => `2026-06-20T00:00:${String(second).padStart(2, "0")}.000Z`;
+    const cmd = (id: string, second: number, ordinal: number): OrchestrationV2TurnItem => ({
+      ...command(at(second)),
+      ...base(id, at(second), ordinal),
+      input: `echo ${id}`,
+    });
+    const thought = (id: string, second: number, ordinal: number): OrchestrationV2TurnItem => ({
+      ...base(id, at(second), ordinal),
+      type: "reasoning",
+      text: `step ${ordinal}`,
+      streaming: false,
+    });
+    const dot = (id: string, second: number, ordinal: number): OrchestrationV2TurnItem => ({
+      ...assistantMessage(at(second)),
+      ...base(id, at(second), ordinal),
+      messageId: MessageId.make(`message-${id}`),
+      text: ".",
+    });
+    const items = [
+      cmd("cmd-1", 2, 1),
+      thought("thought-1", 3, 2),
+      dot("dot-1", 4, 3),
+      cmd("cmd-2", 5, 4),
+      thought("thought-2", 6, 5),
+      dot("dot-2", 7, 6),
+      cmd("cmd-3", 8, 7),
+      dot("trailing-dot", 9, 8),
+    ];
+    const feed = buildThreadFeed(items.map((item, index) => projected(item, index)));
+    expect(feed.filter((entry) => entry.type === "message").map((entry) => entry.id)).toEqual([
+      "message-trailing-dot",
+    ]);
+    const groups = feed.filter((entry) => entry.type === "activity-group");
+    expect(groups).toHaveLength(1);
+    const commands = groups.flatMap((group) =>
+      group.type === "activity-group"
+        ? group.activities.filter((activity) => activity.workEntry.itemType === "command_execution")
+        : [],
+    );
+    expect(commands).toHaveLength(3);
+  });
+
+  it("merges work across dot placeholders separated by blank or pending steer messages", () => {
+    const at = (second: number) => `2026-06-20T00:00:${String(second).padStart(2, "0")}.000Z`;
+    const cmd = (id: string, second: number, ordinal: number): OrchestrationV2TurnItem => ({
+      ...command(at(second)),
+      ...base(id, at(second), ordinal),
+      input: `echo ${id}`,
+    });
+    const blank = (id: string, second: number, ordinal: number): OrchestrationV2TurnItem => ({
+      ...assistantMessage(at(second)),
+      ...base(id, at(second), ordinal),
+      messageId: MessageId.make(`message-${id}`),
+      text: "",
+    });
+    const steer = (id: string, second: number, ordinal: number): OrchestrationV2TurnItem => ({
+      ...userMessage(at(second)),
+      ...base(id, at(second), ordinal),
+      status: "pending",
+      messageId: MessageId.make(`message-${id}`),
+      inputIntent: "steer",
+      text: "keep going",
+    });
+    const dot: OrchestrationV2TurnItem = {
+      ...assistantMessage(at(5)),
+      ...base("dot-1", at(5), 4),
+      messageId: MessageId.make("message-dot-1"),
+      text: ".",
+    };
+    const items = [
+      cmd("cmd-1", 2, 1),
+      blank("blank-1", 3, 2),
+      steer("steer-1", 4, 3),
+      dot,
+      cmd("cmd-2", 6, 5),
+    ];
+    const cache = createThreadFeedCache();
+    buildThreadFeed(
+      items.slice(0, 4).map((item, index) => projected(item, index)),
+      { cache },
+    );
+    const full = buildThreadFeed(items.map((item, index) => projected(item, index)));
+    expect(full.some((entry) => entry.id === "message-dot-1")).toBe(false);
+    const groups = full.filter((entry) => entry.type === "activity-group");
+    expect(groups).toHaveLength(1);
+    const incremental = buildThreadFeed(
+      items.map((item, index) => projected(item, index)),
+      { cache },
+    );
+    expect(incremental.map((entry) => entry.id)).toEqual(full.map((entry) => entry.id));
+  });
+
+  it("keeps dot messages with attachments or beside subagent items visible", () => {
+    const at = (second: number) => `2026-06-20T00:00:${String(second).padStart(2, "0")}.000Z`;
+    const cmd = (id: string, second: number, ordinal: number): OrchestrationV2TurnItem => ({
+      ...command(at(second)),
+      ...base(id, at(second), ordinal),
+      input: `echo ${id}`,
+    });
+    const dotWithAttachment: OrchestrationV2TurnItem = {
+      ...assistantMessage(at(3)),
+      ...base("dot-att", at(3), 2),
+      messageId: MessageId.make("message-dot-att"),
+      text: ".",
+      attachments: [
+        {
+          type: "image",
+          id: ChatAttachmentId.make("att-1"),
+          name: "shot.png",
+          mimeType: "image/png",
+          sizeBytes: 12,
+        },
+      ],
+    };
+    const attachedFeed = buildThreadFeed(
+      [cmd("cmd-1", 2, 1), dotWithAttachment, cmd("cmd-2", 4, 3)].map((item, index) =>
+        projected(item, index),
+      ),
+    );
+    expect(attachedFeed.some((entry) => entry.id === "message-dot-att")).toBe(true);
+
+    const subagent: OrchestrationV2TurnItem = {
+      ...base("subagent-1", at(4), 3),
+      type: "subagent",
+      subagentId: NodeId.make("child-agent"),
+      origin: "app_owned",
+      driver: ProviderDriverKind.make("codex"),
+      providerInstanceId: ProviderInstanceId.make("codex"),
+      childThreadId: sourceThreadId,
+      prompt: "Inspect",
+      result: null,
+    };
+    const plainDot: OrchestrationV2TurnItem = {
+      ...assistantMessage(at(3)),
+      ...base("dot-sub", at(3), 2),
+      messageId: MessageId.make("message-dot-sub"),
+      text: ".",
+    };
+    const subagentFeed = buildThreadFeed(
+      [cmd("cmd-1", 2, 1), plainDot, subagent].map((item, index) => projected(item, index)),
+    );
+    expect(subagentFeed.some((entry) => entry.id === "message-dot-sub")).toBe(true);
+  });
+
+  it("matches uncached work merging when dot placeholders arrive incrementally", () => {
+    const at = (second: number) => `2026-06-20T00:00:${String(second).padStart(2, "0")}.000Z`;
+    const cmd = (id: string, second: number, ordinal: number): OrchestrationV2TurnItem => ({
+      ...command(at(second)),
+      ...base(id, at(second), ordinal),
+      input: `echo ${id}`,
+    });
+    const dot = (
+      id: string,
+      second: number,
+      ordinal: number,
+      streaming: boolean,
+    ): OrchestrationV2TurnItem => ({
+      ...assistantMessage(at(second)),
+      ...base(id, at(second), ordinal),
+      messageId: MessageId.make(`message-${id}`),
+      text: ".",
+      streaming,
+    });
+    const steps: OrchestrationV2TurnItem[][] = [
+      [cmd("cmd-1", 2, 1)],
+      [cmd("cmd-1", 2, 1), dot("dot-1", 3, 2, true)],
+      [cmd("cmd-1", 2, 1), dot("dot-1", 3, 2, false)],
+      [cmd("cmd-1", 2, 1), dot("dot-1", 3, 2, false), cmd("cmd-2", 4, 3)],
+      [
+        cmd("cmd-1", 2, 1),
+        dot("dot-1", 3, 2, false),
+        cmd("cmd-2", 4, 3),
+        dot("dot-2", 5, 4, false),
+      ],
+      [
+        cmd("cmd-1", 2, 1),
+        dot("dot-1", 3, 2, false),
+        cmd("cmd-2", 4, 3),
+        dot("dot-2", 5, 4, false),
+        cmd("cmd-3", 6, 5),
+      ],
+    ];
+    const cache = createThreadFeedCache();
+    const summarize = (feed: ReadonlyArray<ThreadFeedEntry>) =>
+      feed.map((entry) =>
+        entry.type === "activity-group"
+          ? {
+              type: "activity-group",
+              commands: entry.activities.filter(
+                (activity) => activity.workEntry.itemType === "command_execution",
+              ).length,
+            }
+          : { type: entry.type, id: entry.id },
+      );
+    let cachedFeed: ReadonlyArray<ThreadFeedEntry> = [];
+    for (const step of steps) {
+      cachedFeed = buildThreadFeed(
+        step.map((item, index) => projected(item, index)),
+        { cache },
+      );
+    }
+    const lastStep = steps.at(-1)!;
+    const fullFeed = buildThreadFeed(lastStep.map((item, index) => projected(item, index)));
+    expect(summarize(cachedFeed)).toEqual(summarize(fullFeed));
+    expect(summarize(fullFeed)).toEqual([{ type: "activity-group", commands: 3 }]);
+  });
+
   it("hides a withdrawn reply after its replacement completes", () => {
     const reply = assistantMessage();
     const withdrawn: OrchestrationV2TurnItem = {

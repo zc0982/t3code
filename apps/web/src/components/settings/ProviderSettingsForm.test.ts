@@ -108,6 +108,24 @@ describe("ProviderSettingsForm helpers", () => {
       nextProviderConfigWithFieldValue({ launchArgs: "--x" }, autoCompactWindow!, "300000"),
     ).toEqual({ launchArgs: "--x", autoCompactWindow: "300000" });
   });
+
+  it("offers a custom icon URL for local ACP commands without exposing registry-only fields", () => {
+    const acpRegistry = providerClients.get(ProviderDriverKind.make("acpRegistry"));
+    expect(acpRegistry).toBeDefined();
+
+    const fields = deriveProviderSettingsFields(
+      { ...acpRegistry!, driverKind: ProviderDriverKind.make("acpRegistry") },
+      { source: "local", commandPath: "custom-agent" },
+    );
+
+    expect(fields.map((field) => field.key)).toEqual(["source", "commandPath", "iconUrl"]);
+    const iconField = fields.find((field) => field.key === "iconUrl");
+    expect(iconField?.label).toBe("Custom icon URL");
+    expect(iconField?.accepts?.("")).toBe(true);
+    expect(iconField?.accepts?.("https://omp.sh/favicon.svg")).toBe(true);
+    expect(iconField?.accepts?.("http://omp.sh/favicon.svg")).toBe(false);
+    expect(iconField?.accepts?.("not a url")).toBe(false);
+  });
 });
 
 describe("reconcileRowsDraft", () => {

@@ -32,6 +32,7 @@ import {
 import {
   contextCompactionLabel,
   providerErrorPresentation,
+  STANDALONE_TIMELINE_ITEM_TYPES,
   workEntryIndicatesToolFailure,
 } from "@t3tools/client-runtime/work-log/presentation";
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
@@ -295,18 +296,6 @@ export function findLatestTaskList(
     ),
   };
 }
-
-const STANDALONE_V2_ITEM_TYPES = new Set<OrchestrationV2ProjectedTurnItem["item"]["type"]>([
-  "fork",
-  "handoff",
-  "run_interrupt_request",
-  "run_interrupt_result",
-  "secret_request",
-  "feedback_request",
-  "handoff_request",
-  "link_request",
-  "subagent",
-]);
 
 const PERSISTENT_RESOURCE_V2_ITEM_TYPES = new Set<OrchestrationV2TurnItem["type"]>([
   "fork",
@@ -754,7 +743,7 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
       continue;
     }
 
-    if (STANDALONE_V2_ITEM_TYPES.has(item.type)) {
+    if (STANDALONE_TIMELINE_ITEM_TYPES.has(item.type)) {
       entries.push({
         id: item.id,
         kind: "event",

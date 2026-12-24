@@ -126,6 +126,102 @@ describe("isProviderInstancePickerReady", () => {
 });
 
 describe("applyProviderInstanceSettings", () => {
+  it("keeps the custom icon URL for a local ACP command without inventing an agent ID", () => {
+    const customIconUrl = "https://omp.sh/favicon.svg";
+    const snapshot: ServerProvider = {
+      ...provider({ provider: ProviderDriverKind.make("acpRegistry"), instanceId: "omp" }),
+      iconUrl: customIconUrl,
+    };
+    const [entry] = applyProviderInstanceSettings(
+      deriveProviderInstanceEntries([snapshot]),
+      {
+        providerInstances: {
+          [ProviderInstanceId.make("omp")]: {
+            driver: ProviderDriverKind.make("acpRegistry"),
+            enabled: true,
+            config: {
+              source: "local",
+              commandPath: "/Users/test/.local/bin/omp",
+              iconUrl: customIconUrl,
+            },
+          },
+        },
+        projectSettingsOverrides: {},
+      },
+      null,
+    );
+
+    expect(entry?.acpRegistryIconUrl).toBe(customIconUrl);
+    expect(entry?.acpRegistryAgentId).toBeUndefined();
+  });
+
+  it("applies local ACP custom icon edits and clears immediately from settings", () => {
+    const staleSnapshot: ServerProvider = {
+      ...provider({ provider: ProviderDriverKind.make("acpRegistry"), instanceId: "local-acp" }),
+      iconUrl: "https://old.example/icon.svg",
+    };
+    const withConfig = (config: Record<string, unknown>) =>
+      applyProviderInstanceSettings(
+        deriveProviderInstanceEntries([staleSnapshot]),
+        {
+          providerInstances: {
+            [ProviderInstanceId.make("local-acp")]: {
+              driver: ProviderDriverKind.make("acpRegistry"),
+              enabled: true,
+              config: { source: "local", commandPath: "custom-agent", ...config },
+            },
+          },
+          projectSettingsOverrides: {},
+        },
+        null,
+      )[0];
+
+    expect(withConfig({ iconUrl: "https://new.example/icon.svg" })?.acpRegistryIconUrl).toBe(
+      "https://new.example/icon.svg",
+    );
+    expect(withConfig({})?.acpRegistryIconUrl).toBeUndefined();
+    expect(
+      withConfig({ iconUrl: "http://insecure.example/icon.png" })?.acpRegistryIconUrl,
+    ).toBeUndefined();
+  });
+
+  it("prefers a valid custom icon URL over registry icon and ignores invalid ones", () => {
+    const snapshot: ServerProvider = {
+      ...provider({ provider: ProviderDriverKind.make("acpRegistry"), instanceId: "reg-acp" }),
+      iconUrl: "https://cdn.agentclientprotocol.com/registry/v1/latest/agent.svg",
+    };
+    const withIcon = (iconUrl: string) =>
+      applyProviderInstanceSettings(
+        deriveProviderInstanceEntries([snapshot]),
+        {
+          providerInstances: {
+            [ProviderInstanceId.make("reg-acp")]: {
+              driver: ProviderDriverKind.make("acpRegistry"),
+              enabled: true,
+              config: {
+                source: "registry",
+                agentId: "agent",
+                registryIconUrl: "https://cdn.agentclientprotocol.com/registry/v1/latest/agent.svg",
+                iconUrl,
+              },
+            },
+          },
+          projectSettingsOverrides: {},
+        },
+        null,
+      )[0];
+
+    expect(withIcon("https://custom.example/icon.svg")?.acpRegistryIconUrl).toBe(
+      "https://custom.example/icon.svg",
+    );
+    expect(withIcon("http://insecure.example/icon.png")?.acpRegistryIconUrl).toBe(
+      "https://cdn.agentclientprotocol.com/registry/v1/latest/agent.svg",
+    );
+    expect(withIcon("  ")?.acpRegistryIconUrl).toBe(
+      "https://cdn.agentclientprotocol.com/registry/v1/latest/agent.svg",
+    );
+  });
+
   it("uses settings when a streamed snapshot still reports a disabled default as enabled", () => {
     const entries = deriveProviderInstanceEntries([
       provider({ provider: ProviderDriverKind.make("codex"), instanceId: "codex" }),

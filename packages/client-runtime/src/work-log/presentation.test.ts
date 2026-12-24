@@ -6,6 +6,7 @@ import { mSource, type M } from "gt-i18n";
 
 import {
   contextCompactionTokenCounts,
+  interleavedPlaceholderMessageIds,
   liveThoughtLine,
   resolveWorkEntryToolPresentation,
   summarizeToolGroup,
@@ -15,6 +16,54 @@ import {
   workEntryDisplayIndicatesToolFailure,
   workEntriesViewedImages,
 } from "./presentation.js";
+
+describe("interleavedPlaceholderMessageIds", () => {
+  const cmd = (runId: string) => ({ type: "work", runId }) as const;
+  const msg = (
+    id: string,
+    text: string,
+    extra: {
+      role?: string;
+      hasAttachments?: boolean;
+      skippable?: boolean;
+      streaming?: boolean;
+    } = {},
+  ) => ({
+    type: "message" as const,
+    id,
+    runId: "run-1",
+    role: "assistant",
+    text,
+    streaming: false,
+    ...extra,
+  });
+
+  it("skips transparent blank and deferred messages between work items of one run", () => {
+    const items = [
+      cmd("run-1"),
+      msg("empty", "   "),
+      msg("steer", "also run tests", { skippable: true, role: "user" }),
+      msg("dot-1", "."),
+      msg("dot-2", ".."),
+      cmd("run-1"),
+    ];
+    expect(interleavedPlaceholderMessageIds(items, (item) => item)).toEqual(
+      new Set(["dot-1", "dot-2"]),
+    );
+  });
+
+  it("keeps placeholders with attachments or adjacent to non-work or other runs", () => {
+    const attachmentDot = msg("dot-attachment", ".", { hasAttachments: true });
+    const attachedNeighbors = [cmd("run-1"), attachmentDot, msg("plain-after", "."), cmd("run-1")];
+    expect(interleavedPlaceholderMessageIds(attachedNeighbors, (item) => item)).toEqual(new Set());
+
+    const subagentNeighbor = [cmd("run-1"), msg("dot-1", "."), { type: "other" } as const];
+    expect(interleavedPlaceholderMessageIds(subagentNeighbor, (item) => item).size).toBe(0);
+
+    const crossRun = [cmd("run-1"), msg("dot-1", "."), cmd("run-2")];
+    expect(interleavedPlaceholderMessageIds(crossRun, (item) => item).size).toBe(0);
+  });
+});
 
 describe("contextCompactionTokenCounts", () => {
   it("formats both counts in the given locale", () => {

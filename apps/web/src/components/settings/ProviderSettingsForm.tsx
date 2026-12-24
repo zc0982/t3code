@@ -117,6 +117,11 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ["Registry agent ID", msg("Registry agent ID")],
   ["Executable override", msg("Executable override")],
   ["Authentication method", msg("Authentication method")],
+  ["Custom icon URL", msg("Custom icon URL")],
+  [
+    "Optional HTTPS image URL shown for this instance instead of its default icon.",
+    msg("Optional HTTPS image URL shown for this instance instead of its default icon."),
+  ],
   ["Server URL", msg("Server URL")],
   ["Server password", msg("Server password")],
   ["Access token", msg("Access token")],
@@ -326,7 +331,7 @@ export function deriveProviderSettingsFields(
       ) {
         return [];
       }
-      if (isLocalAcp && key !== "source" && key !== "commandPath") return [];
+      if (isLocalAcp && key !== "source" && key !== "commandPath" && key !== "iconUrl") return [];
 
       const annotatedTitle = readFieldAnnotationString(fieldSchema, "title");
       const annotatedDescription = readFieldAnnotationString(fieldSchema, "description");
@@ -364,7 +369,8 @@ export function deriveProviderSettingsFields(
           ...(formAnnotation.control === "switch"
             ? { defaultBooleanValue: readFieldBooleanDefault(fieldSchema) }
             : {}),
-          accepts: fieldAcceptsString(fieldSchema),
+          accepts: (text) =>
+            (formAnnotation.acceptsText?.(text) ?? true) && fieldAcceptsString(fieldSchema)(text),
           ...(formAnnotation.control === "select" && formAnnotation.options
             ? {
                 options: formAnnotation.options.map((option) => ({

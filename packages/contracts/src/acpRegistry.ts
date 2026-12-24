@@ -47,6 +47,36 @@ export function resolveOfficialAcpRegistryIconUrl(icon: string | null | undefine
   }
 }
 
+export function normalizeProviderIconUrl(icon: string | null | undefined): string | null {
+  if (!icon) return null;
+  const trimmed = icon.trim();
+  if (trimmed === "" || trimmed.length > 2_048) return null;
+  try {
+    const url = new URL(trimmed);
+    if (
+      url.protocol !== "https:" ||
+      url.username !== "" ||
+      url.password !== "" ||
+      url.href.length > 2_048
+    ) {
+      return null;
+    }
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveProviderIconUrl(icon: string | null | undefined): string | null {
+  return resolveOfficialAcpRegistryIconUrl(icon) ?? normalizeProviderIconUrl(icon);
+}
+
+export function isColoredProviderIconUrl(icon: string | null | undefined): boolean {
+  return (
+    resolveOfficialAcpRegistryIconUrl(icon) === null && normalizeProviderIconUrl(icon) !== null
+  );
+}
+
 export const AcpRegistryDistribution = Schema.Literals(["binary", "npx", "uvx"]);
 export type AcpRegistryDistribution = typeof AcpRegistryDistribution.Type;
 
