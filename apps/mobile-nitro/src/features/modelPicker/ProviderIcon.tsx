@@ -50,13 +50,57 @@ function cachedOpacityStyle(opacity?: number): ImageStyleProps | undefined {
 }
 
 const COLORED_ICON_PIXEL_SIZE = 144;
+const MAX_COLORED_ICON_BYTES = 5 * 1024 * 1024;
 
 async function loadColoredAcpIconLoader(url: string): Promise<ImageLoader | null> {
+  const controller = new AbortController();
   try {
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) return null;
+    const contentLength = Number(response.headers.get("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > MAX_COLORED_ICON_BYTES) {
+      controller.abort();
+      return null;
+    }
     const contentType = response.headers.get("content-type") ?? "";
-    const buffer = await response.arrayBuffer();
+    let buffer: ArrayBuffer;
+    if (response.body && typeof response.body.getReader === "function") {
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let received = 0;
+      let finished = false;
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) {
+            finished = true;
+            break;
+          }
+          received += value.byteLength;
+          if (received > MAX_COLORED_ICON_BYTES) {
+            controller.abort();
+            return null;
+          }
+          chunks.push(value);
+        }
+      } finally {
+        if (finished) reader.releaseLock();
+        else void reader.cancel().catch(() => {});
+      }
+      const merged = new Uint8Array(received);
+      let offset = 0;
+      for (const chunk of chunks) {
+        merged.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      buffer = merged.buffer;
+    } else {
+      buffer = await response.arrayBuffer();
+      if (buffer.byteLength > MAX_COLORED_ICON_BYTES) {
+        controller.abort();
+        return null;
+      }
+    }
     const bytes = isSvgIconPayload(contentType, new Uint8Array(buffer))
       ? await rasterizeSvg(new TextDecoder().decode(buffer), COLORED_ICON_PIXEL_SIZE)
       : buffer;
