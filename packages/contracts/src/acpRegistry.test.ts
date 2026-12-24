@@ -5,6 +5,7 @@ import {
   AcpRegistryManagedBinaryUninstallInput,
   AcpRegistryManagedBinaryUninstallResult,
   isColoredProviderIconUrl,
+  isSvgIconPayload,
   normalizeProviderIconUrl,
   officialAcpRegistryIconUrlForAgentId,
   resolveOfficialAcpRegistryIconUrl,
@@ -63,5 +64,36 @@ describe("ACP Registry contracts", () => {
       isColoredProviderIconUrl("https://cdn.agentclientprotocol.com/registry/v1/latest/pi-acp.svg"),
     ).toBe(false);
     expect(isColoredProviderIconUrl("http://example.com/icon.png")).toBe(false);
+  });
+
+  it("detects SVG icon bytes even when served with a generic content type", () => {
+    const encoder = new TextEncoder();
+    expect(isSvgIconPayload("image/svg+xml", encoder.encode("not sniffed"))).toBe(true);
+    expect(
+      isSvgIconPayload("application/octet-stream", encoder.encode("<svg viewBox='0 0 1 1'/>")),
+    ).toBe(true);
+    expect(
+      isSvgIconPayload(
+        "",
+        encoder.encode(
+          '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>',
+        ),
+      ),
+    ).toBe(true);
+    expect(isSvgIconPayload("application/octet-stream", encoder.encode("\uFEFF  <svg>"))).toBe(
+      true,
+    );
+    expect(
+      isSvgIconPayload(
+        "image/png",
+        new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      ),
+    ).toBe(false);
+    expect(
+      isSvgIconPayload(
+        "application/octet-stream",
+        encoder.encode("<html><body>hello</body></html>"),
+      ),
+    ).toBe(false);
   });
 });

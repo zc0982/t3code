@@ -77,6 +77,15 @@ export function isColoredProviderIconUrl(icon: string | null | undefined): boole
   );
 }
 
+export function isSvgIconPayload(contentType: string, bytes: Uint8Array): boolean {
+  if (contentType.toLowerCase().includes("svg")) return true;
+  const head = new TextDecoder()
+    .decode(bytes.subarray(0, 2048))
+    .replace(/^\uFEFF/, "")
+    .trimStart();
+  return /<svg[\s>]/i.test(head);
+}
+
 export const AcpRegistryDistribution = Schema.Literals(["binary", "npx", "uvx"]);
 export type AcpRegistryDistribution = typeof AcpRegistryDistribution.Type;
 

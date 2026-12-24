@@ -4,7 +4,11 @@ import {
   providerInstanceInitials,
   providerInstanceTabMetrics,
 } from "@t3tools/client-runtime/state/provider-instance-display";
-import { isColoredProviderIconUrl, resolveProviderIconUrl } from "@t3tools/contracts";
+import {
+  isColoredProviderIconUrl,
+  isSvgIconPayload,
+  resolveProviderIconUrl,
+} from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -51,10 +55,11 @@ async function loadColoredAcpIconLoader(url: string): Promise<ImageLoader | null
   try {
     const response = await fetch(url);
     if (!response.ok) return null;
-    const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
-    const bytes = contentType.includes("svg")
-      ? await rasterizeSvg(await response.text(), COLORED_ICON_PIXEL_SIZE)
-      : await response.arrayBuffer();
+    const contentType = response.headers.get("content-type") ?? "";
+    const buffer = await response.arrayBuffer();
+    const bytes = isSvgIconPayload(contentType, new Uint8Array(buffer))
+      ? await rasterizeSvg(new TextDecoder().decode(buffer), COLORED_ICON_PIXEL_SIZE)
+      : buffer;
     return new ImageLoader(async () => bytes, { allowCaching: true });
   } catch {
     return null;
