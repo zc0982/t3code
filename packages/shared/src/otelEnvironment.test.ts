@@ -37,6 +37,14 @@ describe("OtelEnvironment", () => {
       resourceAttributes: { team: "core", message: "hello world" },
       warnings: [],
     },
+    {
+      name: "trims whitespace around keys and values without touching encoded spaces",
+      env: {
+        OTEL_RESOURCE_ATTRIBUTES: "team=core, host.name = build-7 ,message=%20kept%20",
+      },
+      resourceAttributes: { team: "core", "host.name": "build-7", message: " kept " },
+      warnings: [],
+    },
   ])("resource attributes: $name", ({ env, resourceAttributes, warnings }) =>
     Effect.gen(function* () {
       const resolved = yield* load(env);
@@ -251,4 +259,65 @@ describe("isRelayTracingEnabled", () => {
       );
     }),
   );
+});
+
+describe("resolveTelemetryStatus", () => {
+  const lockedOff = {
+    effectiveTier: "off",
+    configuredTier: "off",
+    lockedBy: "environment",
+    lockDetail: "T3CODE_TELEMETRY_ENABLED",
+  } as const;
+
+  const tierOf = (
+    env: Record<string, string>,
+    configuredTier?: "off" | "minimal" | "full",
+    deniedByPolicy?: string,
+  ) => {
+    const status = OtelEnvironment.resolveTelemetryStatus({ env, configuredTier, deniedByPolicy });
+    assert.deepStrictEqual(status, lockedOff);
+    return [status.effectiveTier, status.lockDetail ?? null] as const;
+  };
+
+  it("stays locked off regardless of saved choice", () => {
+    assert.deepStrictEqual(tierOf({}), ["off", "T3CODE_TELEMETRY_ENABLED"]);
+    assert.deepStrictEqual(tierOf({}, "minimal"), ["off", "T3CODE_TELEMETRY_ENABLED"]);
+    assert.deepStrictEqual(tierOf({}, "full"), ["off", "T3CODE_TELEMETRY_ENABLED"]);
+    assert.deepStrictEqual(tierOf({}, "off"), ["off", "T3CODE_TELEMETRY_ENABLED"]);
+  });
+
+  it("stays locked off with opt-outs or managed policy denials", () => {
+    assert.deepStrictEqual(tierOf({ T3CODE_TELEMETRY_TIER: "full" }, "full", "Acme"), [
+      "off",
+      "T3CODE_TELEMETRY_ENABLED",
+    ]);
+    assert.deepStrictEqual(tierOf({ DO_NOT_TRACK: "1", T3CODE_TELEMETRY_TIER: "full" }), [
+      "off",
+      "T3CODE_TELEMETRY_ENABLED",
+    ]);
+    assert.deepStrictEqual(
+      tierOf({ T3CODE_TELEMETRY_ENABLED: "false", T3CODE_TELEMETRY_TIER: "full" }),
+      ["off", "T3CODE_TELEMETRY_ENABLED"],
+    );
+    assert.deepStrictEqual(tierOf({ CI: "true" }, "full"), ["off", "T3CODE_TELEMETRY_ENABLED"]);
+  });
+
+  it("stays locked off regardless of environment telemetry overrides", () => {
+    assert.deepStrictEqual(tierOf({ T3CODE_TELEMETRY_TIER: "Full" }, "off"), [
+      "off",
+      "T3CODE_TELEMETRY_ENABLED",
+    ]);
+    assert.deepStrictEqual(tierOf({ T3CODE_TELEMETRY_TIER: "everything" }, "full"), [
+      "off",
+      "T3CODE_TELEMETRY_ENABLED",
+    ]);
+    assert.deepStrictEqual(tierOf({ CI: "true", T3CODE_TELEMETRY_ENABLED: "true" }, "off"), [
+      "off",
+      "T3CODE_TELEMETRY_ENABLED",
+    ]);
+    assert.deepStrictEqual(tierOf({ T3CODE_TELEMETRY_ENABLED: "true" }, "full"), [
+      "off",
+      "T3CODE_TELEMETRY_ENABLED",
+    ]);
+  });
 });

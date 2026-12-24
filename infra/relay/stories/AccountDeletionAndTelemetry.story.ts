@@ -38,6 +38,8 @@ describe("Spec: Account Deletion and Mobile Telemetry", () => {
       return story(
         Story.External.setT3ChatLink(doomed, { email: "doomed@t3.chat", plan: "pro" }),
         Story.User.link(doomed, doomedBox),
+        Story.User.listHostRequests(doomed),
+        Story.ok(),
         Story.User.link(survivor, survivorBox),
         // Keep an active connector attached to prove deletion force-disconnects tunnels.
         Story.Cloudflare.setConnections(doomedBox, 1),
@@ -122,6 +124,10 @@ describe("Spec: Account Deletion and Mobile Telemetry", () => {
 
               const emptyChecks = yield* Effect.promise(() =>
                 Promise.all([
+                  state.ctx.db
+                    .select()
+                    .from(RelaySchema.relayHostRequestAddresses)
+                    .where(eq(RelaySchema.relayHostRequestAddresses.userId, doomed.userId)),
                   state.ctx.db
                     .select()
                     .from(RelaySchema.relayEnvironmentLinks)

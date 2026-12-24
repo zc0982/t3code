@@ -6,7 +6,11 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
-import type { OtlpEndpointSource } from "@t3tools/contracts";
+import {
+  type OtlpEndpointSource,
+  type ServerTelemetryStatus,
+  type TelemetryTier,
+} from "@t3tools/contracts";
 
 import { OtlpHeadersFromString, OtlpProtocol, type SignalExport } from "./observability.ts";
 
@@ -91,6 +95,7 @@ const resourceAttributes = Config.Record(
   Schema.StringFromUriComponent,
   Schema.StringFromUriComponent,
   RESOURCE_ATTRIBUTES,
+  { trim: true },
 ).pipe(
   Config.map((value): ResourceAttributes => ({ value })),
   Config.orElse(() =>
@@ -318,7 +323,24 @@ export const load: Effect.Effect<OtelEnvironment> = Config.all({
   Effect.orDie,
 );
 
-export const isRelayTracingEnabled = (_env: Readonly<Record<string, string | undefined>>) => false;
+/** Fork keeps telemetry locked off across all environments and tiers. */
+export function resolveTelemetryStatus(_input: {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly configuredTier?: TelemetryTier | undefined;
+  readonly deniedByPolicy?: string | undefined;
+}): ServerTelemetryStatus {
+  return {
+    effectiveTier: "off",
+    configuredTier: "off",
+    lockedBy: "environment",
+    lockDetail: "T3CODE_TELEMETRY_ENABLED",
+  };
+}
+
+export const isRelayTracingEnabled = (
+  _env: Readonly<Record<string, string | undefined>>,
+  _telemetry?: Omit<Parameters<typeof resolveTelemetryStatus>[0], "env">,
+) => false;
 
 export type SignalName = "traces" | "metrics" | "logs";
 
