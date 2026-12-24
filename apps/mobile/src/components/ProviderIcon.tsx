@@ -10,7 +10,7 @@ import {
 import { useId, useState } from "react";
 
 export { providerInstanceNameLabel } from "@t3tools/client-runtime/state/thread-provider-instance";
-import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts";
+import { isColoredProviderIconUrl, resolveProviderIconUrl } from "@t3tools/contracts";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AppText as Text } from "./ui/AppText";
 import {
@@ -42,7 +42,8 @@ function AcpRegistryProviderIcon(props: {
   readonly iconUrl: string | null | undefined;
   readonly size: number;
 }) {
-  const iconUrl = resolveOfficialAcpRegistryIconUrl(props.iconUrl);
+  const iconUrl = resolveProviderIconUrl(props.iconUrl);
+  const colored = isColoredProviderIconUrl(iconUrl);
   const [image, setImage] = useState<{
     readonly iconUrl: string;
     readonly status: "loaded" | "failed";
@@ -65,7 +66,7 @@ function AcpRegistryProviderIcon(props: {
             width: props.size,
             height: props.size,
             opacity: loaded ? 1 : 0,
-            tintColor: props.color,
+            ...(colored ? {} : { tintColor: props.color }),
           }}
           onError={() => setImage({ iconUrl, status: "failed" })}
           onLoad={() => setImage({ iconUrl, status: "loaded" })}

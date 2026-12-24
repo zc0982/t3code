@@ -4,12 +4,21 @@ import {
   providerInstanceInitials,
   providerInstanceTabMetrics,
 } from "@t3tools/client-runtime/state/provider-instance-display";
-import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts";
+import {
+  isColoredProviderIconUrl,
+  isSvgIconPayload,
+  resolveProviderIconUrl,
+} from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import * as Effect from "effect/Effect";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { memo } from "react";
 import { Image, type ImageStyleProps, Text, View } from "nitro-ui-renderer";
+import { ImageLoader } from "nitro-ui-renderer/hybrids";
 
 import { Icon } from "../../ui/Icon.tsx";
 import { imageLoaderFor, svgImageLoaderFor } from "../../ui/RemoteImage.tsx";
+import { rasterizeSvg } from "../../ui/uikit.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { providerIcons } from "./icons/index.ts";
 
@@ -26,6 +35,105 @@ function boxLayout(size: number) {
 const OPACITY_STYLE_06 = { opacity: 0.6 } as const;
 const OPACITY_STYLE_03 = { opacity: 0.3 } as const;
 const acpStyleCache = new Map<string, ImageStyleProps>();
+const opacityStyleCache = new Map<number, { readonly opacity: number }>();
+
+function cachedOpacityStyle(opacity?: number): ImageStyleProps | undefined {
+  if (opacity === undefined || opacity === 1) return undefined;
+  if (opacity === 0.6) return OPACITY_STYLE_06;
+  if (opacity === 0.3) return OPACITY_STYLE_03;
+  let style = opacityStyleCache.get(opacity);
+  if (style === undefined) {
+    style = { opacity };
+    opacityStyleCache.set(opacity, style);
+  }
+  return style;
+}
+
+const COLORED_ICON_PIXEL_SIZE = 144;
+const MAX_COLORED_ICON_BYTES = 5 * 1024 * 1024;
+
+async function loadColoredAcpIconLoader(url: string): Promise<ImageLoader | null> {
+  const controller = new AbortController();
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) return null;
+    const contentLength = Number(response.headers.get("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > MAX_COLORED_ICON_BYTES) {
+      controller.abort();
+      return null;
+    }
+    const contentType = response.headers.get("content-type") ?? "";
+    let buffer: ArrayBuffer;
+    if (response.body && typeof response.body.getReader === "function") {
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let received = 0;
+      let finished = false;
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) {
+            finished = true;
+            break;
+          }
+          received += value.byteLength;
+          if (received > MAX_COLORED_ICON_BYTES) {
+            controller.abort();
+            return null;
+          }
+          chunks.push(value);
+        }
+      } finally {
+        if (finished) reader.releaseLock();
+        else void reader.cancel().catch(() => {});
+      }
+      const merged = new Uint8Array(received);
+      let offset = 0;
+      for (const chunk of chunks) {
+        merged.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      buffer = merged.buffer;
+    } else {
+      buffer = await response.arrayBuffer();
+      if (buffer.byteLength > MAX_COLORED_ICON_BYTES) {
+        controller.abort();
+        return null;
+      }
+    }
+    const bytes = isSvgIconPayload(contentType, new Uint8Array(buffer))
+      ? await rasterizeSvg(new TextDecoder().decode(buffer), COLORED_ICON_PIXEL_SIZE)
+      : buffer;
+    return new ImageLoader(async () => bytes, { allowCaching: true });
+  } catch {
+    return null;
+  }
+}
+
+const coloredAcpIconAtom = Atom.family((url: string) =>
+  Atom.make(Effect.promise(() => loadColoredAcpIconLoader(url))).pipe(Atom.setIdleTTL(60 * 60_000)),
+);
+
+const ColoredAcpIcon = memo(function ColoredAcpIcon(props: {
+  readonly url: string;
+  readonly size: number;
+  readonly opacity?: number;
+}) {
+  const theme = useTheme();
+  const loader = AsyncResult.getOrElse(useAtomValue(coloredAcpIconAtom(props.url)), () => null);
+  if (loader === null) {
+    return <Icon name="cpu" size={props.size} color={theme.secondary} opacity={props.opacity} />;
+  }
+  const opacityStyle = cachedOpacityStyle(props.opacity);
+  return (
+    <Image
+      image={loader}
+      resizeMode="contain"
+      layout={boxLayout(props.size)}
+      {...(opacityStyle === undefined ? {} : { style: opacityStyle })}
+    />
+  );
+});
 
 function isSvgIconUrl(url: string): boolean {
   try {
@@ -58,16 +166,10 @@ export const ProviderIcon = memo(function ProviderIcon(props: {
 }) {
   const theme = useTheme();
   const sizeLayout = boxLayout(props.size);
-  const opacityStyle =
-    props.opacity === undefined || props.opacity === 1
-      ? undefined
-      : props.opacity === 0.6
-        ? OPACITY_STYLE_06
-        : props.opacity === 0.3
-          ? OPACITY_STYLE_03
-          : { opacity: props.opacity };
-  const acpIconUrl =
-    props.driver === "acpRegistry" ? resolveOfficialAcpRegistryIconUrl(props.iconUrl) : null;
+  const acpIconUrl = props.driver === "acpRegistry" ? resolveProviderIconUrl(props.iconUrl) : null;
+  if (acpIconUrl !== null && isColoredProviderIconUrl(acpIconUrl)) {
+    return <ColoredAcpIcon url={acpIconUrl} size={props.size} opacity={props.opacity} />;
+  }
   if (acpIconUrl !== null) {
     // Official ACP registry icons are SVGs; Android BitmapFactory and UIImage cannot decode raw SVG.
     const loader = isSvgIconUrl(acpIconUrl)
@@ -78,7 +180,7 @@ export const ProviderIcon = memo(function ProviderIcon(props: {
         image={loader}
         resizeMode="contain"
         layout={sizeLayout}
-        style={acpImageStyle(theme.foreground, props.opacity)}
+        {...{ style: acpImageStyle(theme.foreground, props.opacity) }}
       />
     );
   }
@@ -91,7 +193,9 @@ export const ProviderIcon = memo(function ProviderIcon(props: {
       image={icon[theme.appearance]}
       resizeMode="contain"
       layout={sizeLayout}
-      {...(opacityStyle === undefined ? {} : { style: opacityStyle })}
+      {...(cachedOpacityStyle(props.opacity) === undefined
+        ? {}
+        : { style: cachedOpacityStyle(props.opacity) })}
     />
   );
 });

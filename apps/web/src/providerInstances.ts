@@ -2,6 +2,7 @@ import { pipe } from "effect/Function";
 import {
   DEFAULT_MODEL_BY_PROVIDER,
   defaultInstanceIdForDriver,
+  normalizeProviderIconUrl,
   resolveReportedProviderEnabled,
   type ModelSelection,
   type ProjectId,
@@ -158,19 +159,23 @@ function applyProviderInstanceBranding(
     explicitInstance.config !== null && typeof explicitInstance.config === "object"
       ? (explicitInstance.config as Readonly<Record<string, unknown>>)
       : null;
+  const customIconUrl =
+    typeof config?.iconUrl === "string" ? normalizeProviderIconUrl(config.iconUrl) : null;
   if (config?.source === "local") {
-    return { ...entry, acpRegistryAgentId: undefined, acpRegistryIconUrl: undefined };
+    return {
+      ...entry,
+      acpRegistryAgentId: undefined,
+      acpRegistryIconUrl: customIconUrl ?? undefined,
+    };
   }
   const agentId = config?.agentId;
-  const iconUrl = config?.registryIconUrl;
+  const iconUrl = customIconUrl ?? config?.registryIconUrl;
   return {
     ...entry,
     ...(typeof agentId === "string" && agentId.trim()
       ? { acpRegistryAgentId: agentId.trim() }
       : {}),
-    ...(typeof iconUrl === "string" && iconUrl.trim()
-      ? { acpRegistryIconUrl: iconUrl.trim() }
-      : {}),
+    acpRegistryIconUrl: typeof iconUrl === "string" && iconUrl.trim() ? iconUrl.trim() : undefined,
   };
 }
 

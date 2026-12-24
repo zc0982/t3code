@@ -750,6 +750,8 @@ export interface ProviderSettingsFormAnnotation {
   readonly placeholder?: string | undefined;
   readonly hidden?: boolean | undefined;
   readonly clearWhenEmpty?: "omit" | "persist" | undefined;
+  /** Extra client-side input check beyond schema decode, which may stay lenient for stored files. */
+  readonly acceptsText?: ((value: string) => boolean) | undefined;
   readonly descriptionLink?: { readonly label: string; readonly href: string } | undefined;
 
   readonly options?: ReadonlyArray<ProviderSettingsFormOption> | undefined;

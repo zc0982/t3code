@@ -4,6 +4,8 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { useId, useState } from "react";
 import {
   resolveOfficialAcpRegistryIconUrl,
+  resolveProviderIconUrl,
+  isColoredProviderIconUrl,
   officialAcpRegistryIconUrlForAgentId,
 } from "@t3tools/contracts";
 
@@ -106,13 +108,19 @@ export function AcpRegistryAgentIcon({
   readonly fallbackClassName?: string;
 }) {
   const colorFilterId = useId();
-  const iconUrl = resolveOfficialAcpRegistryIconUrl(icon);
+  const iconUrl = resolveProviderIconUrl(icon);
+  const colored = isColoredProviderIconUrl(iconUrl);
+  // Custom colored URLs load cross-origin in <img> directly: wrapping a remote SVG in a local
+  // blob: URL would give it the app's origin if opened as a top-level document.
   // Render only after the load pipeline resolves, so the fallback icon does
   // not flash a broken image.
-  const source = AsyncResult.getOrElse(
-    useAtomValue(iconUrl === null ? NO_ICON_SOURCE_ATOM : acpRegistryIconSourceAtom(iconUrl)),
+  const atomSource = AsyncResult.getOrElse(
+    useAtomValue(
+      colored || iconUrl === null ? NO_ICON_SOURCE_ATOM : acpRegistryIconSourceAtom(iconUrl),
+    ),
     () => null,
   );
+  const source = colored ? iconUrl : atomSource;
   const [image, setImage] = useState<{
     readonly source: string;
     readonly status: "loaded" | "failed";
@@ -127,16 +135,18 @@ export function AcpRegistryAgentIcon({
         className,
       )}
     >
-      {/* Recolor alpha because external images cannot inherit currentColor; local SVG filters work despite
-       * CDN mask CORS restrictions. */}
-      <svg aria-hidden className="pointer-events-none absolute size-0" focusable="false">
-        <defs>
-          <filter id={colorFilterId} colorInterpolationFilters="sRGB">
-            <feFlood floodColor="currentColor" />
-            <feComposite in2="SourceAlpha" operator="in" />
-          </filter>
-        </defs>
-      </svg>
+      {!colored ? (
+        // Recolor alpha because external images cannot inherit currentColor; local SVG filters work despite
+        // CDN mask CORS restrictions.
+        <svg aria-hidden className="pointer-events-none absolute size-0" focusable="false">
+          <defs>
+            <filter id={colorFilterId} colorInterpolationFilters="sRGB">
+              <feFlood floodColor="currentColor" />
+              <feComposite in2="SourceAlpha" operator="in" />
+            </filter>
+          </defs>
+        </svg>
+      ) : null}
       {status !== "loaded" ? (
         <ACPRegistryIcon
           className={cn("size-4", fallbackClassName)}
@@ -150,7 +160,7 @@ export function AcpRegistryAgentIcon({
             "size-full object-contain",
             status !== "loaded" && "invisible absolute inset-0",
           )}
-          style={{ filter: `url(#${colorFilterId})` }}
+          style={colored ? undefined : { filter: `url(#${colorFilterId})` }}
           decoding="async"
           referrerPolicy="no-referrer"
           src={source}

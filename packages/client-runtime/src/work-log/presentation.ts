@@ -515,6 +515,80 @@ export function workEntryIsFoldableTrailingActivity(entry: WorkLogPresentationEn
   return entry.toolLifecycleStatus !== "inProgress" && !workEntryDisplayIndicatesToolFailure(entry);
 }
 
+type PlaceholderNeighborItem =
+  | { readonly type: "work"; readonly runId: string | null }
+  | { readonly type: "other" }
+  | {
+      readonly type: "message";
+      readonly id: string;
+      readonly runId: string | null;
+      readonly role: string;
+      readonly text: string;
+      readonly streaming: boolean;
+      readonly hasAttachments?: boolean;
+      readonly skippable?: boolean;
+    };
+
+const PLACEHOLDER_WORK_DOT_PATTERN = /^\.{1,3}$/;
+
+export const STANDALONE_TIMELINE_ITEM_TYPES: ReadonlySet<OrchestrationV2TurnItem["type"]> = new Set(
+  [
+    "fork",
+    "handoff",
+    "run_interrupt_request",
+    "run_interrupt_result",
+    "secret_request",
+    "feedback_request",
+    "handoff_request",
+    "link_request",
+    "subagent",
+  ],
+);
+
+export function isPlaceholderWorkReplyText(text: string): boolean {
+  return PLACEHOLDER_WORK_DOT_PATTERN.test(text.trim());
+}
+
+export function interleavedPlaceholderMessageIds<T>(
+  items: ReadonlyArray<T>,
+  neighborOf: (item: T) => PlaceholderNeighborItem,
+): ReadonlySet<string> {
+  const neighbors = items.map(neighborOf);
+  const isPlaceholder = (item: PlaceholderNeighborItem) =>
+    item.type === "message" &&
+    item.role === "assistant" &&
+    !item.streaming &&
+    !item.hasAttachments &&
+    isPlaceholderWorkReplyText(item.text);
+  const isTransparentNeighbor = (item: PlaceholderNeighborItem) =>
+    isPlaceholder(item) ||
+    (item.type === "message" &&
+      (item.skippable === true ||
+        (!item.streaming && item.text.trim() === "" && !item.hasAttachments)));
+  if (!neighbors.some(isPlaceholder)) return new Set();
+
+  const adjacentWork = (from: number, step: -1 | 1): string | null | undefined => {
+    for (let index = from + step; index >= 0 && index < neighbors.length; index += step) {
+      const candidate = neighbors[index]!;
+      if (isTransparentNeighbor(candidate)) continue;
+      return candidate.type === "work" ? candidate.runId : undefined;
+    }
+    return undefined;
+  };
+
+  const ids = new Set<string>();
+  for (let index = 0; index < neighbors.length; index += 1) {
+    const item = neighbors[index]!;
+    if (!isPlaceholder(item) || item.type !== "message" || item.runId === null) continue;
+    const beforeRunId = adjacentWork(index, -1);
+    const afterRunId = adjacentWork(index, 1);
+    if (beforeRunId !== undefined && beforeRunId === item.runId && afterRunId === item.runId) {
+      ids.add(item.id);
+    }
+  }
+  return ids;
+}
+
 const HIDEABLE_TOOL_CALL_ITEM_TYPES: ReadonlySet<WorkLogPresentationEntry["itemType"]> = new Set([
   "command_execution",
   "file_change",

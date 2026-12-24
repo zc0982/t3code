@@ -9497,6 +9497,8 @@
   "ab30616d31f823d5": "ID del agente en el registro",
   "4e2a2bf842db5e74": "Ejecutable alternativo",
   "5a12444804ce2cf4": "Método de autenticación",
+  "cfd689ad022b35a5": "URL del icono personalizado",
+  "8636c35a3f29b8b7": "URL HTTPS opcional de una imagen que se mostrará para esta instancia en lugar de su icono predeterminado.",
   "a1ec7bc698dcd42b": "URL del servidor",
   "2f6d5cdc3188d0ea": "Contraseña del servidor",
   "68ef4fc97532f710": "Token de acceso",

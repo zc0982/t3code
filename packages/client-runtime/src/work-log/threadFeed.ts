@@ -50,6 +50,9 @@ import {
   type WorkLogPresentationEntry,
   type WorkLogToolLifecycleStatus,
   workEntryHiddenByToolCallVisibility,
+  interleavedPlaceholderMessageIds,
+  isPlaceholderWorkReplyText,
+  STANDALONE_TIMELINE_ITEM_TYPES,
 } from "./presentation.ts";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import {
@@ -1256,6 +1259,25 @@ function groupAdjacentActivities(
   activeAttemptId: RunAttemptId | undefined,
   onRestart?: (entryIndex: number, groupedLength: number) => void,
 ): ThreadFeedEntry[] {
+  const placeholderIds = interleavedPlaceholderMessageIds(entries, (entry) =>
+    entry.type === "activity"
+      ? STANDALONE_TIMELINE_ITEM_TYPES.has(entry.activity.projectedItem.item.type) ||
+        entry.activity.projectedItem.item.type === "proposed_plan"
+        ? { type: "other" }
+        : { type: "work", runId: entry.runId }
+      : entry.type === "message"
+        ? {
+            type: "message",
+            id: entry.id,
+            runId: entry.message.runId,
+            role: entry.message.role,
+            text: entry.message.text,
+            streaming: entry.message.streaming,
+            hasAttachments: entry.message.attachments.length > 0,
+            skippable: isEmptyMessage(entry) || isPendingSteer(entry.message),
+          }
+        : { type: "other" },
+  );
   const grouped: ThreadFeedEntry[] = [];
   const pendingSteers: ThreadFeedEntry[] = [];
   let firstActivityEntry: Extract<RawThreadFeedEntry, { readonly type: "activity" }> | null = null;
@@ -1304,7 +1326,7 @@ function groupAdjacentActivities(
           continue;
       }
     }
-    if (isEmptyMessage(entry)) {
+    if (isEmptyMessage(entry) || placeholderIds.has(entry.id)) {
       continue;
     }
 
@@ -1320,7 +1342,13 @@ function groupAdjacentActivities(
         pendingSteers.length = 0;
       }
       grouped.push(entry);
-      if (pendingSteers.length === 0) onRestart?.(entryIndex, grouped.length);
+      const canStillMergeBackward =
+        entry.type === "message" &&
+        entry.message.role === "assistant" &&
+        entry.message.attachments.length === 0 &&
+        isPlaceholderWorkReplyText(entry.message.text);
+      if (pendingSteers.length === 0 && !canStillMergeBackward)
+        onRestart?.(entryIndex, grouped.length);
       continue;
     }
 

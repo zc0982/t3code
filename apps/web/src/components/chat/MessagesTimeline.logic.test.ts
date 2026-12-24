@@ -38,6 +38,209 @@ import {
 } from "./MessagesTimeline.logic";
 
 describe("deriveMessagesTimelineRows", () => {
+  it("merges tool work across interleaved dot-only assistant placeholders", () => {
+    const fixture = makeStreamingTimelineFixture();
+    const source = fixture.visibleTurnItems[0]!;
+    const base = {
+      threadId: fixture.threadId,
+      runId: fixture.runId,
+      nodeId: null,
+      providerThreadId: null,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      ordinal: 1,
+      title: null,
+      startedAt: source.item.startedAt,
+      completedAt: source.item.completedAt,
+      updatedAt: source.item.updatedAt,
+    };
+    const command = (id: string, input: string): OrchestrationV2ProjectedTurnItem["item"] => ({
+      ...base,
+      id: TurnItemId.make(id),
+      type: "command_execution",
+      status: "completed",
+      input,
+      output: "",
+    });
+    const dot = (id: string, streaming: boolean): OrchestrationV2ProjectedTurnItem["item"] => ({
+      ...base,
+      id: TurnItemId.make(id),
+      type: "assistant_message",
+      messageId: MessageId.make(`message-${id}`),
+      status: streaming ? "running" : "completed",
+      text: ".",
+      streaming,
+    });
+    const visibleTurnItems = (
+      items: OrchestrationV2ProjectedTurnItem["item"][],
+    ): OrchestrationV2ProjectedTurnItem[] =>
+      items.map((item, position) => ({
+        ...source,
+        item,
+        position,
+        sourceItemId: item.id,
+      }));
+    const derive = (
+      items: OrchestrationV2ProjectedTurnItem["item"][],
+      previous: Parameters<typeof deriveMessagesTimelineRowsWithState>[1] = null,
+    ) => {
+      const projected = visibleTurnItems(items);
+      const timelineEntries = deriveTimelineEntriesFromVisibleTurnItems({
+        visibleTurnItems: projected,
+        optimisticMessages: [],
+      });
+      return deriveMessagesTimelineRowsWithState(
+        {
+          timelineEntries,
+          isWorking: true,
+          runningRunId: fixture.runId,
+          activeTurnStartedAt: fixture.time(0),
+          turnDiffSummaries: [],
+          supportsConversationRollback: false,
+        },
+        previous,
+      );
+    };
+
+    let state = derive([command("cmd-1", "pwd"), dot("dot-1", true)]);
+    state = derive([command("cmd-1", "pwd"), dot("dot-1", false), command("cmd-2", "ls")], state);
+    const dotMessages = state.rows.filter(
+      (row) => row.kind === "message" && row.message.text.trim() === ".",
+    );
+    expect(dotMessages).toEqual([]);
+    const workRows = state.rows.filter(
+      (row) => row.kind === "work-toggle" || row.kind === "work" || row.kind === "work-live",
+    );
+    expect(workRows).toHaveLength(1);
+
+    const expanded = deriveMessagesTimelineRows({
+      timelineEntries: state.input.timelineEntries,
+      isWorking: true,
+      runningRunId: fixture.runId,
+      activeTurnStartedAt: fixture.time(0),
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+      expandedWorkGroupIds: new Set(
+        workRows.flatMap((row) => ("groupId" in row ? [row.groupId] : [])),
+      ),
+    });
+    const grouped = expanded.flatMap((row) => (row.kind === "work" ? row.groupedEntries : []));
+    expect(grouped.map((entry) => entry.itemType)).toContain("command_execution");
+    expect(grouped).toHaveLength(2);
+  });
+
+  it("keeps a substantive reply before a question unfolded when a placeholder dot precedes it", () => {
+    const fixture = makeStreamingTimelineFixture();
+    const source = fixture.visibleTurnItems[0]!;
+    const runId = RunId.make("run-fold-dot");
+    const base = {
+      threadId: fixture.threadId,
+      runId,
+      nodeId: null,
+      providerThreadId: null,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      title: null,
+      startedAt: source.item.startedAt,
+      completedAt: source.item.completedAt,
+      updatedAt: source.item.updatedAt,
+    };
+    const items: OrchestrationV2TurnItem[] = [
+      {
+        ...base,
+        id: TurnItemId.make("real-reply"),
+        ordinal: 1,
+        type: "assistant_message",
+        messageId: MessageId.make("message-real-reply"),
+        status: "completed",
+        text: "Here is the plan before asking you.",
+        streaming: false,
+      },
+      {
+        ...base,
+        id: TurnItemId.make("reasoning-1"),
+        ordinal: 2,
+        type: "reasoning",
+        status: "completed",
+        text: "Need scope",
+        streaming: false,
+      },
+      {
+        ...base,
+        id: TurnItemId.make("dot-1"),
+        ordinal: 3,
+        type: "assistant_message",
+        messageId: MessageId.make("message-dot-1"),
+        status: "completed",
+        text: ".",
+        streaming: false,
+      },
+      {
+        ...base,
+        id: TurnItemId.make("question-1"),
+        ordinal: 4,
+        type: "user_input_request",
+        status: "completed",
+        requestId: RuntimeRequestId.make("request-1"),
+        questions: [],
+        questionAnswer: {
+          requestId: RuntimeRequestId.make("request-1"),
+          questionTextById: { scope: "Which?" },
+          answers: { scope: "A" },
+          attachmentsByQuestionId: {},
+        },
+      },
+      {
+        ...base,
+        id: TurnItemId.make("cmd-after"),
+        ordinal: 5,
+        type: "command_execution",
+        status: "completed",
+        input: "ls",
+        output: "ok",
+      },
+      {
+        ...base,
+        id: TurnItemId.make("final-reply"),
+        ordinal: 6,
+        type: "assistant_message",
+        messageId: MessageId.make("message-final-reply"),
+        status: "completed",
+        text: "Done",
+        streaming: false,
+      },
+    ];
+    const projected = items.map((item, position) => ({
+      ...source,
+      item,
+      position,
+      sourceItemId: item.id,
+    }));
+    const rows = deriveMessagesTimelineRows({
+      timelineEntries: deriveTimelineEntriesFromVisibleTurnItems({
+        visibleTurnItems: projected,
+        optimisticMessages: [],
+      }),
+      latestRun: {
+        runId,
+        status: "completed",
+        startedAt: fixture.time(0),
+        completedAt: fixture.time(5),
+      },
+      runningRunId: null,
+      isWorking: false,
+      activeTurnStartedAt: fixture.time(0),
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+    });
+
+    const messageIds = rows.filter((row) => row.kind === "message").map((row) => row.id);
+    expect(messageIds).toContain("message-real-reply");
+    expect(messageIds).not.toContain("message-dot-1");
+  });
+
   it.each(["waiting"] as const)(
     "groups approval and user-input requests with commands without expanding them when %s",
     (status) => {

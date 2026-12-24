@@ -9744,6 +9744,8 @@
   "ab30616d31f823d5": "Registry-Agent-ID",
   "4e2a2bf842db5e74": "Ausführbare Datei überschreiben",
   "5a12444804ce2cf4": "Authentifizierungsmethode",
+  "cfd689ad022b35a5": "URL des eigenen Symbols",
+  "8636c35a3f29b8b7": "Optionale HTTPS-Bild-URL, die für diese Instanz anstelle ihres Standardsymbols angezeigt wird.",
   "a1ec7bc698dcd42b": "Server-URL",
   "2f6d5cdc3188d0ea": "Server-Passwort",
   "68ef4fc97532f710": "Zugriffstoken",
