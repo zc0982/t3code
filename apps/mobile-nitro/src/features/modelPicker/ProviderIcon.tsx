@@ -8,10 +8,11 @@ import {
   isColoredProviderIconUrl,
   isSvgIconPayload,
   resolveProviderIconUrl,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/acpRegistry";
 import { useAtomValue } from "@effect/atom-react";
 import * as Effect from "effect/Effect";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { memo } from "react";
 import { Image, type ImageStyleProps, Text, View } from "nitro-ui-renderer";
 import { ImageLoader } from "nitro-ui-renderer/hybrids";

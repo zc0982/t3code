@@ -1,11 +1,10 @@
-import {
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ClaudeAdoptCredentialResult,
-  type ClaudeScannedAccount,
-  type ClaudeScanCredentialsResult,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type {
+  ClaudeAdoptCredentialResult,
+  ClaudeScannedAccount,
+  ClaudeScanCredentialsResult,
+} from "@t3tools/contracts/providerSetup";
 import { page, userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
 

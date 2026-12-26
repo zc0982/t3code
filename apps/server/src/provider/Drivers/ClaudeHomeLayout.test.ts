@@ -8,7 +8,8 @@ import * as Schema from "effect/Schema";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 
-import { ClaudeSettings, ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ClaudeSettings } from "@t3tools/contracts/settings";
 import { resolveManagedClaudeHomeLayout } from "../ClaudeManagedHome.ts";
 import {
   ClaudeShadowHomeEntryConflictError,

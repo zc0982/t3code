@@ -10,17 +10,19 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  AuthProvidersManageScope,
-  claudeInstanceConfigForScannedAccount,
   ProviderDriverKind,
   ProviderInstanceId,
+  type ProviderInstanceConfig,
+} from "@t3tools/contracts/providerInstance";
+import {
+  claudeInstanceConfigForScannedAccount,
   type ClaudeAdoptCredentialResult,
   type ClaudeCredentialSource,
   type ClaudeScannedAccount,
-  type EnvironmentId,
-  type ProviderInstanceConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerSetup";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { AlertTriangleIcon, FolderSearchIcon } from "lucide-react";
 

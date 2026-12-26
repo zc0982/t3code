@@ -1,9 +1,9 @@
 import {
-  type ServerSetTelemetryTierInput,
-  type ServerSettingsError,
-  type ServerTelemetryStatus,
   TelemetryLockedError,
-} from "@t3tools/contracts";
+  type ServerSetTelemetryTierInput,
+  type ServerTelemetryStatus,
+} from "@t3tools/contracts/server";
+import type { ServerSettingsError } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

@@ -1,4 +1,4 @@
-import type { AntigravityAccount } from "@t3tools/contracts";
+import type { AntigravityAccount } from "@t3tools/contracts/providerSetup";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

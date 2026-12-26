@@ -1,7 +1,10 @@
 import * as NodeModule from "node:module";
 import * as NodeSqlite from "node:sqlite";
 
-import type { AntigravityAccount, AntigravityLocalAccountSource } from "@t3tools/contracts";
+import type {
+  AntigravityAccount,
+  AntigravityLocalAccountSource,
+} from "@t3tools/contracts/providerSetup";
 import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Digest from "effect/crypto/Digest";

@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -258,6 +258,38 @@ describe("DesktopClientSettings", () => {
           yield* fileSystem.readFileString(environment.clientSettingsPath),
           document.contents,
         );
+      }),
+    ),
+  );
+
+  it.effect("starts from defaults and saves again after power loss zero-fills the file", () =>
+    withClientSettings(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const firstRead = yield* Deferred.make<void>();
+        const settings = yield* DesktopClientSettings.make.pipe(
+          Effect.provideService(
+            FileSystem.FileSystem,
+            FileSystem.FileSystem.of({
+              ...fileSystem,
+              readFileString: (path) =>
+                fileSystem
+                  .readFileString(path)
+                  .pipe(Effect.tap(Deferred.succeed(firstRead, undefined))),
+            }),
+          ),
+        );
+        yield* fileSystem.makeDirectory(environment.stateDir, { recursive: true });
+        yield* fileSystem.writeFileString(environment.clientSettingsPath, "\0".repeat(512));
+
+        const pending = yield* Effect.forkChild(settings.get);
+        yield* Deferred.await(firstRead);
+        yield* TestClock.adjust("100 millis");
+        assert.deepEqual(yield* Fiber.join(pending), Option.none());
+
+        yield* settings.set(clientSettings);
+        assert.deepEqual(yield* settings.get, Option.some(clientSettings));
       }),
     ),
   );

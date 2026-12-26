@@ -1,22 +1,19 @@
-import {
-  type IssueComment,
-  type IssueEvent,
-  type IssueLabel,
-  type IssueState,
-  type PullRequestActor,
-  type PullRequestCheck,
-  type PullRequestChecksState,
-  type PullRequestComment,
-  type PullRequestCommit,
-  type PullRequestDiffSide,
-  type PullRequestLabel,
-  type PullRequestMergeability,
-  type PullRequestOmittedFileStat,
-  type PullRequestReviewCommentDraft,
-  type PullRequestReviewDecision,
-  type PullRequestReviewThread,
-  type PullRequestState,
-} from "@t3tools/contracts";
+import type { IssueComment, IssueEvent, IssueLabel, IssueState } from "@t3tools/contracts/issue";
+import type {
+  PullRequestActor,
+  PullRequestCheck,
+  PullRequestChecksState,
+  PullRequestComment,
+  PullRequestCommit,
+  PullRequestDiffSide,
+  PullRequestLabel,
+  PullRequestMergeability,
+  PullRequestOmittedFileStat,
+  PullRequestReviewCommentDraft,
+  PullRequestReviewDecision,
+  PullRequestReviewThread,
+  PullRequestState,
+} from "@t3tools/contracts/pullRequest";
 import { quoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import {
   dedupeChecks,
