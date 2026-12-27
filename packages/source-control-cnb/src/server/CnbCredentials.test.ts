@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { SecretProviderId, VcsProcessExitError } from "@t3tools/contracts";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
+import { VcsProcessExitError } from "@t3tools/contracts/vcs";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import type * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";

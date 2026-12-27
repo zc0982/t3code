@@ -1,9 +1,9 @@
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
   isSecretReference,
   requireSettingsSecretLiteral,
-  type ServerSettings,
   type SettingsSecretUnresolvedError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settingsSecretValue";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { isExecutableOnPath } from "@t3tools/source-control-core/server/discovery";
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";

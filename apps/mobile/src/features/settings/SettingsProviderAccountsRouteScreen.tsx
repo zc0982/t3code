@@ -1,61 +1,72 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { isProviderCheckPending } from "@t3tools/client-runtime/state/provider-instance-display";
-import { useMessages, T, useGT, Var } from "gt-react-native";
-import * as Dialog from "../../components/ui/Dialog";
+import { newProviderEnvironments, newProviderOptions } from "@t3tools/client-runtime/new-provider";
+import { useMessages, T, useGT } from "gt-react-native";
 import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-  type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthProvidersManageScope,
-  isManagedDriverAllowed,
-  isManagedSettingPath,
-  PROVIDER_DISPLAY_NAMES,
-  type ProviderAuthResponse,
-  type ServerProvider,
-} from "@t3tools/contracts";
-import { useAtomValue } from "@effect/atom-react";
-import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
-import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
-import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+  type ProviderAccountRow,
+  providerCellKey,
+  providerRowNote,
+  providerRowVersion,
+  providersReadOnlyNote,
+} from "@t3tools/client-runtime/providers-matrix";
+import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { useNavigation } from "@react-navigation/native";
+import { useState } from "react";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-import type { MenuAction } from "@react-native-menu/menu";
-
-import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
-import { ControlPill } from "../../components/ui/ControlPill";
-import { Menu } from "../../components/ui/Menu";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
-import { environmentPresentations } from "../../state/presentation";
-import { useEnvironmentQuery } from "../../state/query";
-import { serverEnvironment } from "../../state/server";
-import { useEnvironmentsWithScope } from "../../state/session";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
+import { EnvironmentMatrix } from "./components/EnvironmentMatrix";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
-import {
-  AddClaudeAccount,
-  ClaudeAccount,
-  ClaudeAccountForm,
-  ScanClaudeAccounts,
-  useProviderInstanceMutation,
-} from "./ClaudeAccounts";
-import { CLAUDE_DRIVER, claudeConfigDir, DEFAULT_CLAUDE_INSTANCE_ID } from "./claude-accounts";
-import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
+import { AddProviderSheet } from "./AddProviderSheet";
+import { ScanClaudeAccounts, type ClaudeScanEnvironment } from "./ClaudeAccounts";
+import { TextGeneratorsSection } from "./TextGeneratorsSection";
+import { ProvidersAdvancedSection } from "./ProvidersAdvancedSection";
+import { UpdateAllProviders } from "./UpdateAllProviders";
+import { UsageSourcesSection } from "./UsageSourcesSection";
+import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
+import { useProviderAccounts } from "./providers";
+import { pushSettingsPage } from "./settings-navigation";
 
+const CLAUDE_DRIVER_KIND = ProviderDriverKind.make("claudeAgent");
+
+/** Settings → Providers: every account once, with its state on each environment. */
 export function SettingsProviderAccountsRouteScreen() {
   const gt = useGT();
+  const m = useMessages();
+  const navigation = useNavigation();
   const environmentMenu = useSettingsEnvironmentMenu();
-  const { selectedTargets, configPending } = useSettingsEnvironmentFilter();
-  const permittedEnvironments = useEnvironmentsWithScope(selectedTargets, AuthProvidersManageScope);
-  const providersByEnvironment = useAtomValue(environmentPresentations.providersByEnvironmentAtom);
+  const { scopeConfigPending } = useSettingsEnvironmentFilter();
+  const { environments, online, rows, projectSelected } = useProviderAccounts();
+  const { featured, more, agents } = newProviderOptions(
+    newProviderEnvironments(online, projectSelected),
+  );
+  const canAdd = featured.length + more.length + agents.length > 0;
+  const readOnly = providersReadOnlyNote(online);
+  const [adding, setAdding] = useState(false);
   const insets = useSafeAreaInsets();
+  const scanEnvironments = projectSelected
+    ? []
+    : online.filter(
+        (environment): environment is typeof environment & ClaudeScanEnvironment =>
+          environment.config !== null &&
+          environment.canManage &&
+          isManagedDriverAllowed(environment.config.managedPolicy, CLAUDE_DRIVER_KIND),
+      );
+  const open = (row: ProviderAccountRow) => {
+    const [cell, ...others] = row.cells;
+    if (cell !== undefined && others.length === 0) {
+      pushSettingsPage(navigation, "SettingsProvider", {
+        environmentId: cell.environment.environmentId,
+        instanceId: cell.instance.instanceId,
+      });
+    } else {
+      pushSettingsPage(navigation, "SettingsProviderEnvironments", { accountKeys: row.keys });
+    }
+  };
   return (
     <SettingsScreen title={gt`Providers`} menus={[environmentMenu]}>
       <ScreenScrollView
@@ -65,690 +76,109 @@ export function SettingsProviderAccountsRouteScreen() {
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        {selectedTargets.length === 0 ? (
+        {online.length === 0 ? (
           <Text className="text-foreground-muted">
-            {configPending ? <T>Loading…</T> : <T>Select a connected environment.</T>}
+            {scopeConfigPending ? (
+              <T>Loading…</T>
+            ) : projectSelected ? (
+              gt`Select a project with a checkout on a connected environment.`
+            ) : (
+              <T>Select a connected environment.</T>
+            )}
           </Text>
         ) : (
-          selectedTargets.map((environment) => (
-            <SettingsSection key={environment.environmentId} title={environment.label}>
-              {!permittedEnvironments.has(environment.environmentId) ? (
-                <View className="gap-1 p-4">
-                  <Text className="text-base text-foreground">
-                    <T>Limited permissions</T>
-                  </Text>
-                  <Text className="text-sm text-foreground-muted">
-                    {gt`This session can view ${{ environment: environment.label }}'s providers but can't change their settings.`}
-                  </Text>
-                </View>
-              ) : (
-                <EnvironmentProviders
-                  environment={environment}
-                  providers={managedProviders(environment, providersByEnvironment)}
-                />
+          <>
+            {projectSelected ? null : (
+              <UpdateAllProviders
+                // A failure belongs to the environments it ran on.
+                key={environments.map(({ environmentId }) => environmentId).join()}
+                environments={online}
+              />
+            )}
+            <EnvironmentMatrix
+              rows={rows}
+              environments={online}
+              renderIcon={(row) => <ProviderAccountIcon row={row} />}
+              aside={(row) => providerRowVersion(row, m)}
+              note={(row) => providerRowNote(row, m)}
+              onOpen={open}
+              {...(readOnly === undefined ? {} : { footer: m(readOnly) })}
+            >
+              {rows.length > 0 ? null : (
+                <Text textRole="body" className="px-4 py-3 text-foreground-muted">
+                  {online.some(({ config }) => config === null)
+                    ? gt`Loading…`
+                    : gt`No providers configured.`}
+                </Text>
               )}
-            </SettingsSection>
-          ))
+              {canAdd ? (
+                <SettingsActionRow
+                  icon="plus"
+                  label={gt({ context: "verb, adds a provider" })`Add provider`}
+                  onPress={() => setAdding(true)}
+                />
+              ) : null}
+            </EnvironmentMatrix>
+            {scanEnvironments.length > 0 ? (
+              <SettingsSection title={gt`Claude logins`}>
+                {scanEnvironments.map((environment, index) => (
+                  <ScanClaudeAccounts
+                    key={environment.environmentId}
+                    environment={environment}
+                    providers={environment.providers}
+                    divider={index > 0}
+                  />
+                ))}
+              </SettingsSection>
+            ) : null}
+          </>
         )}
+        <UsageSourcesSection
+          environments={environments}
+          online={online}
+          hidden={online.length === 0 || projectSelected}
+        />
+        <TextGeneratorsSection
+          environments={environments}
+          online={online}
+          hidden={online.length === 0 || projectSelected}
+        />
+        {projectSelected ? null : <ProvidersAdvancedSection online={online} />}
       </ScreenScrollView>
+      {adding ? (
+        <AddProviderSheet
+          environments={environments}
+          // The sheet has left by now, so the new account's page can open.
+          onClose={(added, environmentIds) => {
+            setAdding(false);
+            const [environmentId, ...others] = environmentIds;
+            if (added === null || environmentId === undefined || !navigation.isFocused()) return;
+            const { instanceId } = added;
+            if (others.length === 0) {
+              pushSettingsPage(navigation, "SettingsProvider", { environmentId, instanceId });
+            } else {
+              pushSettingsPage(navigation, "SettingsProviderEnvironments", {
+                accountKeys: environmentIds.map((id) => providerCellKey(id, instanceId)),
+              });
+            }
+          }}
+        />
+      ) : null}
     </SettingsScreen>
   );
 }
 
-function EnvironmentProviders({
-  environment,
-  providers,
-}: {
-  readonly environment: SettingsTarget;
-  readonly providers: ReadonlyArray<ServerProvider>;
-}) {
-  const accounts = providers.filter(canManageProvider);
-  // Claude on an older server or with external API credentials has no in-app sign-in; each account uses its own config folder.
-  const claudeAccounts = providers.filter(
-    (provider) => provider.driver === CLAUDE_DRIVER && !canManageProvider(provider),
-  );
-  const canAddClaude = isManagedDriverAllowed(
-    environment.serverConfig.managedPolicy,
-    CLAUDE_DRIVER,
-  );
+/** An account's provider logo, with a dot in its accent color. */
+function ProviderAccountIcon({ row }: { readonly row: ProviderAccountRow }) {
   return (
-    <>
-      {accounts.map((provider, index) => (
-        <ProviderAccount
-          key={provider.instanceId}
-          environment={environment}
-          provider={provider}
-          divider={index > 0}
+    <View>
+      <ProviderIcon provider={row.driver} iconUrl={row.iconUrl} size={22} />
+      {row.accentColor === undefined ? null : (
+        <View
+          className="absolute -right-1 -bottom-1 size-2.5 rounded-full"
+          style={{ backgroundColor: row.accentColor }}
         />
-      ))}
-      {accounts.length === 0 && claudeAccounts.length === 0 ? (
-        <Text className="p-4 text-foreground-muted">
-          <T>Configure a provider with in-app sign-in in web or desktop Settings.</T>
-        </Text>
-      ) : null}
-      {claudeAccounts.map((provider, index) => (
-        <ClaudeAccount
-          key={provider.instanceId}
-          environment={environment}
-          provider={provider}
-          divider={accounts.length + index > 0}
-        />
-      ))}
-      {canAddClaude ? (
-        <>
-          <ScanClaudeAccounts environment={environment} providers={providers} />
-          <AddClaudeAccount environment={environment} />
-        </>
-      ) : null}
-    </>
-  );
-}
-
-/** Providers the environment's managed policy allows; the rest cannot run or sign in. */
-function managedProviders(
-  environment: SettingsTarget,
-  providersByEnvironment: ReadonlyMap<string, ReadonlyArray<ServerProvider>>,
-) {
-  return (providersByEnvironment.get(environment.environmentId) ?? []).filter((provider) =>
-    isManagedDriverAllowed(environment.serverConfig.managedPolicy, provider.driver),
-  );
-}
-
-function canManageProvider(provider: ServerProvider) {
-  return Boolean(
-    provider.setup?.canAuthenticate || (provider.driver === "acpRegistry" && provider.installed),
-  );
-}
-
-function ProviderAccount({
-  environment,
-  provider,
-  divider,
-}: {
-  readonly environment: SettingsTarget;
-  readonly provider: ServerProvider;
-  readonly divider: boolean;
-}) {
-  const m = useMessages();
-  const gt = useGT();
-  const environmentId = environment.environmentId;
-  const instanceId = provider.instanceId;
-  const target = { environmentId, input: { instanceId } };
-  const auth = useEnvironmentQuery(serverEnvironment.providerAuthState(target));
-  const options = { reportFailure: false, reportDefect: false };
-  const start = useAtomCommand(serverEnvironment.startProviderAuth, options);
-  const respond = useAtomCommand(serverEnvironment.respondProviderAuth, options);
-  const complete = useAtomCommand(serverEnvironment.completeProviderAuth, options);
-  const cancel = useAtomCommand(serverEnvironment.cancelProviderAuth, options);
-  const logout = useAtomCommand(serverEnvironment.logoutProviderAuth, options);
-  const removeMethod = useAtomCommand(serverEnvironment.removeProviderAuthMethod, options);
-  const canRemoveMethod = useAtomValue(
-    serverEnvironment.removeProviderAuthMethod.permissionAtom(environmentId),
-  );
-  // Matches ListRowLayout: large text stacks the action below instead of squeezing the status.
-  const stacked = useWindowDimensions().fontScale >= 1.5;
-  const [pending, setPending] = useState(false);
-  const pendingRef = useRef(false);
-  const [error, setError] = useState<string | null>(null);
-  const [consentedDraftId, setConsentedDraftId] = useState<string | null>(null);
-  const [copiedUrl, setCopiedUrl] = useState(false);
-  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the copied-link feedback timer on unmount
-  useEffect(() => {
-    return () => {
-      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-    };
-  }, []);
-  const [editingClaude, setEditingClaude] = useState(false);
-  const {
-    run: runClaudeMutation,
-    pending: claudeMutationPending,
-    error: claudeMutationError,
-  } = useProviderInstanceMutation(environment);
-  const [draft, setDraft] = useState({ id: "", values: {} as Record<string, string> });
-  const isClaude = provider.driver === CLAUDE_DRIVER;
-  const claudeInstance = isClaude
-    ? environment.serverConfig.settings.providerInstances[provider.instanceId]
-    : undefined;
-  const claudeConfigPath = isClaude ? claudeConfigDir(claudeInstance) : "";
-  const claudeManagedLocked = isManagedSettingPath(
-    environment.serverConfig.managedPolicy,
-    `providerInstances.${provider.instanceId}`,
-  );
-  const claudeEditable = isClaude && !claudeManagedLocked;
-  const claudeRemovable =
-    isClaude && provider.instanceId !== DEFAULT_CLAUDE_INSTANCE_ID && !claudeManagedLocked;
-  const state = auth.data;
-  const interaction = state?.interaction;
-  const draftId = `${state?.flowId ?? ""}:${interaction?.id ?? ""}`;
-  const values = draft.id === draftId ? draft.values : {};
-  const active =
-    state?.phase === "starting" || state?.phase === "waiting" || state?.phase === "verifying";
-  const signedIn =
-    provider.auth.status === "authenticated" ||
-    (provider.auth.status === "unknown" && state?.phase === "succeeded");
-  const isDiscovering =
-    provider.driver === "acpRegistry" &&
-    !active &&
-    !signedIn &&
-    !auth.error &&
-    state?.methods === undefined;
-  const needsExternalSetup =
-    !active &&
-    !signedIn &&
-    (provider.setup?.canAuthenticate === false ||
-      (provider.driver === "acpRegistry" && state?.methods?.length === 0));
-  const url =
-    interaction?.type === "browser" || interaction?.type === "deviceCode"
-      ? interaction.url
-      : state?.authorizationUrl;
-  const requiresConsent = interaction?.type === "browser" && interaction.requiresConsent;
-  const awaitingConsent = requiresConsent && consentedDraftId !== draftId;
-  const disabled = pending || claudeMutationPending || auth.error !== null || isDiscovering;
-  async function run(command: () => Promise<AtomCommandResult<unknown, unknown>>) {
-    if (pendingRef.current) return false;
-    pendingRef.current = true;
-    setPending(true);
-    setError(null);
-    const result = await command();
-    pendingRef.current = false;
-    setPending(false);
-    if (result._tag === "Success") return true;
-    if (!isAtomCommandInterrupted(result)) {
-      const failure = squashAtomCommandFailure(result);
-      setError(
-        failure instanceof Error
-          ? (errorDisplayMessage(failure, m) ?? failure.message)
-          : gt`Could not update provider sign-in.`,
-      );
-    }
-    return false;
-  }
-  function send(response: ProviderAuthResponse) {
-    if (!state?.flowId || !interaction) return Promise.resolve(false);
-    return run(() =>
-      respond({
-        environmentId,
-        input: { instanceId, flowId: state.flowId!, interactionId: interaction.id, response },
-      }),
-    );
-  }
-  const callbackIsCode = interaction?.type === "browser" && interaction.callbackKind === "code";
-  function field(name: string, label: string, secret: boolean) {
-    const oneTimeCode = name === "callback" && callbackIsCode;
-    return (
-      <TextInput
-        accessibilityLabel={label}
-        className="rounded-lg border border-border-subtle px-3 py-2 text-base text-foreground"
-        placeholderTextColorClassName="accent-foreground-muted"
-        placeholder={label}
-        secureTextEntry={secret}
-        autoComplete={oneTimeCode ? "off" : undefined}
-        textContentType={oneTimeCode ? "none" : undefined}
-        importantForAutofill={oneTimeCode ? "no" : undefined}
-        autoCapitalize="none"
-        autoCorrect={false}
-        editable={!disabled}
-        maxLength={secret && interaction?.type === "terminal" ? 4_095 : 16_384}
-        value={values[name] ?? ""}
-        onChangeText={(value) => setDraft({ id: draftId, values: { ...values, [name]: value } })}
-      />
-    );
-  }
-  const providerName = PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver;
-  const name = provider.displayName ?? providerName;
-  const email = signedIn && !active && provider.enabled ? provider.auth.email?.trim() : undefined;
-  const methods = state?.methods ?? [];
-  // The status line says why a provider that is missing or turned off can't sign in.
-  const canSignIn =
-    !active &&
-    !needsExternalSetup &&
-    provider.setup?.canAuthenticate !== false &&
-    provider.enabled &&
-    provider.installed;
-  const signInDisabled = disabled || state === null;
-  const canSignOut =
-    !active && signedIn && (provider.auth.canLogout ?? provider.setup?.canAuthenticate);
-  const showCallback =
-    Boolean(url) && (interaction?.type === "browser" ? interaction.acceptsCallback : !interaction);
-  const usesCredentials =
-    provider.driver === "antigravity" &&
-    (provider.auth.type === "gemini-api-key" || provider.auth.type === "agent-platform");
-  const status =
-    active || state?.phase === "failed" || state?.phase === "cancelled"
-      ? state.message
-      : !provider.enabled
-        ? gt`Turned off`
-        : signedIn
-          ? gt`Signed in`
-          : isDiscovering
-            ? gt`Discovering sign-in methods…`
-            : needsExternalSetup
-              ? gt`No in-app sign-in advertised. Follow the provider's docs to finish setup.`
-              : isProviderCheckPending(provider)
-                ? gt`Checking…`
-                : !provider.installed
-                  ? gt`Not installed`
-                  : usesCredentials
-                    ? gt`Connect to load models`
-                    : gt`Not signed in`;
-  // A provider with several sign-in methods picks one from a menu on the same control.
-  const methodActions: MenuAction[] = methods.map((method) => ({
-    id: `method:${method.id}`,
-    title: method.name,
-  }));
-  const removableMethods = methods.filter((method) => method.canRemove);
-  const removeActions: MenuAction[] = removableMethods.length
-    ? [
-        {
-          id: "remove",
-          title: gt`Remove incomplete connection`,
-          attributes: { disabled: disabled || active || !canRemoveMethod },
-          subactions: removableMethods.map((method) => ({
-            id: `remove:${method.id}`,
-            title: method.name,
-            attributes: { destructive: true, disabled: disabled || active || !canRemoveMethod },
-          })),
-        },
-      ]
-    : [];
-  function startSignIn(methodId?: string) {
-    void run(() => start(methodId ? { environmentId, input: { instanceId, methodId } } : target));
-  }
-  function signOut() {
-    Dialog.alert(
-      gt`Sign out?`,
-      gt`Running threads sharing this sign-in on ${{ environment: environment.label }} will stop. Thread history is kept.`,
-      [
-        { text: gt`Cancel`, style: "cancel" },
-        {
-          text: gt`Sign out`,
-          style: "destructive",
-          onPress: () => {
-            void run(() => logout(target));
-          },
-        },
-      ],
-    );
-  }
-  function removeClaudeAccount() {
-    Dialog.alert(
-      gt`Remove ${{ account: name }}?`,
-      gt`It leaves the model picker on ${{ environment: environment.label }}. The config folder and its sign-in stay on the server.`,
-      [
-        { text: gt`Cancel`, style: "cancel" },
-        {
-          text: gt`Remove`,
-          style: "destructive",
-          onPress: () => {
-            void runClaudeMutation({ operation: "remove", instanceId: provider.instanceId });
-          },
-        },
-      ],
-    );
-  }
-  function onMenuAction(id: string) {
-    if (id === "edit") setEditingClaude(true);
-    else if (id === "remove") removeClaudeAccount();
-    else if (id === "signOut") signOut();
-    // iOS keeps a disabled submenu's children selectable, so sign-in guards here too.
-    else if (signInDisabled) return;
-    else if (id.startsWith("remove:")) {
-      if (active || !canRemoveMethod) return;
-      const methodId = id.slice("remove:".length);
-      if (!removableMethods.some((method) => method.id === methodId)) return;
-      void run(() => removeMethod({ environmentId, input: { instanceId, methodId } }));
-    } else if (id.startsWith("method:")) startSignIn(id.slice("method:".length));
-    else if (id === "change") startSignIn();
-  }
-  const claudeManageActions: MenuAction[] = [
-    ...(claudeEditable ? [{ id: "edit", title: gt`Edit`, image: "pencil" }] : []),
-    ...(claudeRemovable
-      ? [
-          {
-            id: "remove",
-            title: gt`Remove`,
-            image: "trash",
-            attributes: { destructive: true },
-          } satisfies MenuAction,
-        ]
-      : []),
-  ];
-  const accountActions: MenuAction[] = [
-    ...removeActions,
-    ...(canSignIn
-      ? [
-          {
-            id: "change",
-            title: gt`Change account`,
-            image: "person.crop.circle",
-            attributes: { disabled: signInDisabled },
-            ...(methodActions.length > 1
-              ? {
-                  subactions: methodActions.map((action) => ({
-                    ...action,
-                    attributes: { disabled: signInDisabled },
-                  })),
-                }
-              : {}),
-          },
-        ]
-      : []),
-    ...claudeManageActions,
-    ...(canSignOut
-      ? [
-          {
-            id: "signOut",
-            title: gt`Sign out`,
-            image: "rectangle.portrait.and.arrow.right",
-            attributes: { destructive: true, disabled: disabled || state === null },
-          },
-        ]
-      : []),
-  ];
-  const trailing = pending ? (
-    <View className="h-11 w-11 items-center justify-center">
-      <AppActivityIndicator colorClassName="accent-icon" />
+      )}
     </View>
-  ) : needsExternalSetup && provider.setup?.documentationUrl ? (
-    <ControlPill
-      variant="pill"
-      label={gt`Docs`}
-      onPress={() => {
-        void tryOpenExternalUrl(provider.setup!.documentationUrl!).then((opened) => {
-          if (!opened) setError(gt`Could not open the provider docs.`);
-        });
-      }}
-    />
-  ) : active && state?.flowId ? (
-    <ControlPill
-      variant="pill"
-      label={gt`Cancel`}
-      accessibilityLabel={gt`Cancel ${{ provider: name }} sign-in`}
-      disabled={disabled}
-      onPress={() => {
-        void run(() => cancel({ environmentId, input: { instanceId, flowId: state.flowId! } }));
-      }}
-    />
-  ) : signedIn && !active && accountActions.length > 0 ? (
-    <Menu
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={gt`${{ provider: name }} account options`}
-      title={name}
-      actions={accountActions}
-      onPressAction={({ nativeEvent }) => onMenuAction(nativeEvent.event)}
-    >
-      <ControlPill icon="ellipsis" accessibilityLabel={gt`${{ provider: name }} account options`} />
-    </Menu>
-  ) : (canSignIn && !signedIn) ||
-    (!signedIn && claudeManageActions.length > 0 && !editingClaude) ? (
-    <View className="flex-row items-center gap-2">
-      {canSignIn && !signedIn && methodActions.length > 1 && !signInDisabled ? (
-        <Menu
-          accessible
-          accessibilityRole="button"
-          accessibilityLabel={gt`Sign in to ${{ provider: name }}`}
-          title={gt`Sign in with`}
-          actions={[...methodActions, ...removeActions]}
-          onPressAction={({ nativeEvent }) => onMenuAction(nativeEvent.event)}
-        >
-          <ControlPill
-            variant="primary"
-            label={gt`Sign in`}
-            accessibilityLabel={gt`Sign in to ${{ provider: name }}`}
-          />
-        </Menu>
-      ) : canSignIn && !signedIn ? (
-        <ControlPill
-          variant="primary"
-          label={usesCredentials ? gt`Connect` : gt`Sign in`}
-          accessibilityLabel={
-            usesCredentials
-              ? gt`Connect to ${{ provider: name }}`
-              : gt`Sign in to ${{ provider: name }}`
-          }
-          disabled={signInDisabled}
-          onPress={() => startSignIn()}
-        />
-      ) : null}
-      {!signedIn && claudeManageActions.length > 0 && !editingClaude ? (
-        <Menu
-          accessible
-          accessibilityRole="button"
-          accessibilityLabel={gt`${{ account: name }} options`}
-          title={name}
-          actions={claudeManageActions}
-          onPressAction={({ nativeEvent }) => onMenuAction(nativeEvent.event)}
-        >
-          <ControlPill
-            icon="ellipsis"
-            accessibilityLabel={gt`${{ account: name }} options`}
-            disabled={disabled}
-          />
-        </Menu>
-      ) : null}
-    </View>
-  ) : null;
-  return (
-    <View className={divider ? "border-t border-border-subtle" : undefined}>
-      <View
-        className={
-          stacked
-            ? "min-h-16 items-start gap-3 px-4 py-3"
-            : "min-h-16 flex-row items-center gap-3 px-4 py-3"
-        }
-      >
-        <View className="min-w-0 shrink grow flex-row items-center gap-3">
-          <ProviderIcon provider={provider.driver} iconUrl={provider.iconUrl} size={22} />
-          <ProviderAccountSummary
-            key={email}
-            name={name}
-            status={
-              name === providerName || provider.driver === "acpRegistry"
-                ? status
-                : [providerName, status].filter(Boolean).join(" · ")
-            }
-            email={email}
-          />
-        </View>
-        {trailing}
-      </View>
-      {editingClaude && isClaude ? (
-        <ClaudeAccountForm
-          environment={environment}
-          instanceId={provider.instanceId}
-          initial={{ name: claudeInstance?.displayName ?? "", configDir: claudeConfigPath }}
-          onDone={() => setEditingClaude(false)}
-        />
-      ) : claudeMutationError ? (
-        <Text accessibilityRole="alert" className="px-4 pb-3 text-danger-foreground">
-          {claudeMutationError}
-        </Text>
-      ) : null}
-      {url ||
-      interaction?.type === "deviceCode" ||
-      interaction?.type === "terminal" ||
-      interaction?.type === "credentials" ||
-      showCallback ||
-      error ||
-      auth.error ? (
-        <View className="gap-2 px-4 pb-3">
-          {url && !awaitingConsent ? (
-            <Text
-              selectable
-              className="rounded-lg border border-border-subtle px-3 py-2 font-mono text-xs text-foreground"
-            >
-              {url}
-            </Text>
-          ) : null}
-          {interaction?.type === "deviceCode" ? (
-            <Text selectable className="text-foreground">
-              <T>
-                Enter code <Var>{interaction.userCode}</Var> on the sign-in page.
-              </T>
-            </Text>
-          ) : null}
-          {interaction?.type === "terminal" ? (
-            <>
-              <ScrollView className="max-h-64" nestedScrollEnabled>
-                <Text selectable className="font-mono text-sm text-foreground">
-                  {interaction.output.replace(
-                    /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]/g,
-                    "",
-                  )}
-                </Text>
-              </ScrollView>
-              {field("input", gt`Terminal response`, true)}
-              <SettingsActionRow
-                icon="arrow.up"
-                label={gt`Send response`}
-                disabled={disabled}
-                onPress={() => {
-                  void send({ type: "terminal", data: `${values.input ?? ""}\r` }).then((sent) => {
-                    if (sent) setDraft({ id: "", values: {} });
-                  });
-                }}
-              />
-            </>
-          ) : null}
-          {interaction?.type === "credentials" ? (
-            <>
-              {interaction.fields.map((entry) => (
-                <View key={entry.name}>{field(entry.name, entry.label, entry.secret)}</View>
-              ))}
-              <SettingsActionRow
-                icon="person.crop.circle"
-                label={gt`Connect`}
-                disabled={disabled}
-                onPress={() => {
-                  void send({ type: "credentials", values }).then((sent) => {
-                    if (sent) setDraft({ id: "", values: {} });
-                  });
-                }}
-              />
-            </>
-          ) : null}
-          {showCallback ? (
-            <>
-              {callbackIsCode
-                ? field("callback", gt`Paste the code`, true)
-                : field("callback", gt`Final localhost URL`, false)}
-              <SettingsActionRow
-                icon="arrow.right"
-                label={gt`Continue`}
-                disabled={disabled || !values.callback?.trim()}
-                onPress={() => {
-                  if (!state?.flowId) return;
-                  void run(() =>
-                    complete({
-                      environmentId,
-                      input: { instanceId, flowId: state.flowId!, callbackUrl: values.callback! },
-                    }),
-                  ).then((sent) => {
-                    if (sent) setDraft({ id: "", values: {} });
-                  });
-                }}
-              />
-            </>
-          ) : null}
-          {error || auth.error ? (
-            <Text accessibilityRole="alert" className="text-danger-foreground">
-              {error ?? auth.error}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
-      {url ? (
-        <>
-          <SettingsActionRow
-            icon="globe"
-            label={gt`Open sign-in page`}
-            disabled={disabled}
-            onPress={() => {
-              void (async () => {
-                if (requiresConsent) {
-                  if (!(await send({ type: "browser", action: "accept" }))) return;
-                  setConsentedDraftId(draftId);
-                }
-                if (!(await tryOpenExternalUrl(url, "provider-auth")))
-                  setError(gt`Could not open the sign-in page.`);
-              })().catch(() => setError(gt`Could not open the sign-in page.`));
-            }}
-          />
-          <SettingsActionRow
-            icon={copiedUrl ? "checkmark" : "doc.on.doc"}
-            label={copiedUrl ? gt`Copied sign-in link` : gt`Copy sign-in link`}
-            disabled={disabled}
-            onPress={() => {
-              void (async () => {
-                if (requiresConsent) {
-                  if (!(await send({ type: "browser", action: "accept" }))) return;
-                  setConsentedDraftId(draftId);
-                }
-                const copied = await tryCopyTextWithHaptic(url, {
-                  target: "Provider sign-in link",
-                });
-                if (!copied) {
-                  setError(gt`Could not copy the sign-in link.`);
-                  return;
-                }
-                setCopiedUrl(true);
-                if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-                copiedTimerRef.current = setTimeout(() => {
-                  copiedTimerRef.current = null;
-                  setCopiedUrl(false);
-                }, 2000);
-              })().catch(() => setError(gt`Could not copy the sign-in link.`));
-            }}
-          />
-        </>
-      ) : null}
-    </View>
-  );
-}
-
-function ProviderAccountSummary({
-  name,
-  status,
-  email,
-}: {
-  readonly name: string;
-  readonly status: string | null | undefined;
-  readonly email: string | undefined;
-}) {
-  const gt = useGT();
-  const [revealed, setRevealed] = useState(false);
-  const content = (
-    <>
-      <Text textRole="body" className="text-foreground" numberOfLines={1}>
-        {name}
-      </Text>
-      <Text accessibilityLiveRegion="polite" textRole="footnote" className="text-foreground-muted">
-        {email ? `${status} · ${revealed ? email : "••••••@••••••"}` : status}
-      </Text>
-    </>
-  );
-  if (!email) {
-    return (
-      <View
-        accessible
-        accessibilityLabel={[name, status].filter(Boolean).join(", ")}
-        className="min-w-0 shrink grow gap-0.5"
-      >
-        {content}
-      </View>
-    );
-  }
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[name, status, revealed ? email : null].filter(Boolean).join(", ")}
-      accessibilityHint={revealed ? gt`Hides the account email` : gt`Reveals the account email`}
-      onPress={() => setRevealed((value) => !value)}
-      className="min-w-0 shrink grow gap-0.5"
-    >
-      {content}
-    </Pressable>
   );
 }

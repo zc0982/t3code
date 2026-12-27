@@ -1,4 +1,4 @@
-import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts";
+import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts/settings";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { decodeClientSettingsJson } from "@t3tools/shared/clientSettingsFile";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
@@ -29,12 +29,10 @@ export class DesktopClientSettingsReadError extends Schema.TaggedError<DesktopCl
   }
 }
 
-const DesktopClientSettingsWriteOperation = Schema.Literals(["encode-document", "write-file"]);
-
 export class DesktopClientSettingsWriteError extends Schema.TaggedError<DesktopClientSettingsWriteError>()(
   "DesktopClientSettingsWriteError",
   {
-    operation: DesktopClientSettingsWriteOperation,
+    operation: Schema.Literals(["encode-document", "write-file"]),
     path: Schema.String,
     cause: Schema.Defect(),
   },
@@ -84,6 +82,8 @@ const readClientSettings = (
               ),
             ),
     }),
+    // Power lost during a save can leave a file of NULs, or an empty one: no settings to keep.
+    Effect.map(Option.filter((raw) => raw.replaceAll("\0", "").trim() !== "")),
     Effect.flatMap(
       Option.match({
         onNone: () => Effect.succeed(Option.none<ClientSettings>()),
@@ -119,6 +119,47 @@ const readClientSettings = (
     ),
   );
 
+const writeClientSettings = Effect.fnUntraced(function* (input: {
+  readonly fileSystem: FileSystem.FileSystem;
+  readonly path: Path.Path;
+  readonly settingsPath: string;
+  readonly settings: ClientSettings;
+}): Effect.fn.Return<void, DesktopClientSettingsWriteError> {
+  const encoded = yield* encodeClientSettingsJson(input.settings).pipe(
+    Effect.mapError(
+      (cause) =>
+        new DesktopClientSettingsWriteError({
+          operation: "encode-document",
+          path: input.settingsPath,
+          cause,
+        }),
+    ),
+  );
+  yield* writeFileStringAtomically({
+    filePath: input.settingsPath,
+    contents: `${encoded}\n`,
+  }).pipe(
+    Effect.provideService(FileSystem.FileSystem, input.fileSystem),
+    Effect.provideService(Path.Path, input.path),
+    Effect.tapError(({ reason }) =>
+      Effect.logWarning("Could not write desktop client settings.").pipe(
+        Effect.annotateLogs({
+          settingsPath: input.settingsPath,
+          fileSystemMethod: reason.method,
+          fileSystemError: reason._tag,
+        }),
+      ),
+    ),
+    Effect.mapError(
+      (cause) =>
+        new DesktopClientSettingsWriteError({
+          operation: "write-file",
+          path: input.settingsPath,
+          cause,
+        }),
+    ),
+  );
+});
 export const make = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -129,38 +170,13 @@ export const make = Effect.gen(function* () {
     get: readClientSettings(fileSystem, settingsPath).pipe(
       Effect.withSpan("desktop.clientSettings.get"),
     ),
-    set: Effect.fn("desktop.clientSettings.set")(function* (settings) {
-      const encoded = yield* encodeClientSettingsJson(settings).pipe(
-        Effect.mapError(
-          (cause) =>
-            new DesktopClientSettingsWriteError({
-              operation: "encode-document",
-              path: settingsPath,
-              cause,
-            }),
-        ),
-      );
-      yield* writeFileStringAtomically({ filePath: settingsPath, contents: `${encoded}\n` }).pipe(
-        Effect.provideService(FileSystem.FileSystem, fileSystem),
-        Effect.provideService(Path.Path, path),
-        Effect.tapError(({ reason }) =>
-          Effect.logWarning("Could not write desktop client settings.").pipe(
-            Effect.annotateLogs({
-              settingsPath,
-              fileSystemMethod: reason.method,
-              fileSystemError: reason._tag,
-            }),
-          ),
-        ),
-        Effect.mapError(
-          (cause) =>
-            new DesktopClientSettingsWriteError({
-              operation: "write-file",
-              path: settingsPath,
-              cause,
-            }),
-        ),
-      );
+    set: Effect.fn("desktop.clientSettings.set")(function (settings) {
+      return writeClientSettings({
+        fileSystem,
+        path,
+        settingsPath,
+        settings,
+      });
     }),
   });
 });

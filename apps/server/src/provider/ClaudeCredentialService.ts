@@ -1,10 +1,8 @@
 import * as NodeOS from "node:os";
 
+import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  ClaudeSettings,
-  isManagedSettingPath,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ProviderSetupError,
   type ClaudeAdoptCredentialInput,
   type ClaudeAdoptCredentialResult,
@@ -12,7 +10,8 @@ import {
   type ClaudeScanCredentialsInput,
   type ClaudeScanCredentialsResult,
   type ClaudeScannedAccount,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerSetup";
+import { ClaudeSettings } from "@t3tools/contracts/settings";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
@@ -29,7 +28,8 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ServerConfig from "../config.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";

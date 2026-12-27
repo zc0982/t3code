@@ -1,4 +1,4 @@
-import type { ClientErrorSource } from "@t3tools/contracts";
+import type { ClientErrorSource } from "@t3tools/contracts/server";
 import { extractAppStackFrames, scrubErrorTag } from "@t3tools/shared/telemetryScrub";
 
 /**

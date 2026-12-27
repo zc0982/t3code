@@ -1,11 +1,6 @@
-import {
-  EnvironmentId,
-  IsoDateTime,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  TrimmedNonEmptyString,
-  type UsageLimitsReport,
-} from "@t3tools/contracts";
+import { EnvironmentId, IsoDateTime, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { UsageLimitsReport } from "@t3tools/contracts/providerUsageLimits";
 import { useMessages } from "gt-react";
 import { describe, expect, it, vi } from "vite-plus/test";
 

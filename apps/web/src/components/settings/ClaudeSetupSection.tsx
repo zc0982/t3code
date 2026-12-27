@@ -1,16 +1,17 @@
 import { useState } from "react";
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
 import {
-  isManagedDriverAllowed,
   ProviderDriverKind,
-  type EnvironmentId,
   type ProviderInstanceConfig,
   type ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { T, useGT, useMessages } from "gt-react";
 
-import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
+import { managedInstanceLocks } from "@t3tools/client-runtime/provider-instance-settings";
+import { useManagedPolicy } from "../../state/managedPolicy";
 import { serverEnvironment } from "../../state/server";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -29,7 +30,6 @@ interface ClaudeSetupSectionProps {
   readonly provider: ServerProvider | undefined;
   readonly enabled: boolean;
   readonly readOnly: boolean;
-  readonly onEnable: () => void;
   readonly onSelectInstance: (instanceId: ProviderInstanceId) => void;
 }
 
@@ -47,7 +47,6 @@ export function ClaudeSetupSection({
   provider,
   enabled,
   readOnly,
-  onEnable,
   onSelectInstance,
 }: ClaudeSetupSectionProps) {
   const gt = useGT();
@@ -79,7 +78,6 @@ export function ClaudeSetupSection({
           provider={provider}
           enabled={enabled}
           readOnly={readOnly}
-          onEnable={onEnable}
           displayName="Claude Code"
         />
       ) : provider?.setup?.canAuthenticate ? (
