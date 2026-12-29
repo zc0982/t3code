@@ -203,6 +203,7 @@ import {
 } from "./composerLocalCommands.ts";
 import { ComposerFeedback } from "./ComposerFeedback.tsx";
 import { ComposerUsageLimits } from "./ComposerUsageLimits.tsx";
+import { ComposerTelemetryBar } from "./ComposerTelemetryBar.tsx";
 import { useDictation } from "./dictation.ts";
 import { globalVoiceSession } from "../voice/voiceSession.ts";
 import {
@@ -694,6 +695,7 @@ export const Composer = memo(function Composer(props: {
   const [trigger, setTrigger] = useState<ComposerTrigger | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [usageOpenedAt, setUsageOpenedAt] = useState<number | null>(null);
+  const [contextStatsOpen, setContextStatsOpen] = useState(false);
   const [resuming, setResuming] = useState(false);
   const [uploading, setUploading] = useState(false);
   // The handed-off text stays visible; this keeps it from being sent again or edited into the
@@ -2033,6 +2035,27 @@ export const Composer = memo(function Composer(props: {
         >
           {message}
         </Text>
+      )}
+      {props.run?.userInput ? null : (
+        <ComposerTelemetryBar
+          threadRef={props.threadRef}
+          hasThread={props.run !== undefined}
+          statsOpen={contextStatsOpen}
+          onToggleStats={() => {
+            setContextStatsOpen((current) => {
+              const next = !current;
+              if (next) setUsageOpenedAt(null);
+              return next;
+            });
+          }}
+          onOpenUsageLimits={() => {
+            setUsageOpenedAt((current) => {
+              const next = current === null ? Date.now() : null;
+              if (next !== null) setContextStatsOpen(false);
+              return next;
+            });
+          }}
+        />
       )}
       <ComposerSurface radius={pillRadius}>
         {showAttachmentStrip ? (

@@ -293,6 +293,7 @@ import {
   type ComposerStopHandle,
 } from "./ComposerPrimaryActions";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
+import { ComposerContextStatsPill, ComposerQuotaRing } from "./UsageTelemetryRings";
 import { FileLinkOpenerContext } from "../files/fileLinkOpener";
 import { openFileLinkFromChat } from "../files/FilePreviewDialog";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
@@ -5121,7 +5122,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         if (isInsideRestingComposerControlScope(event.target)) return;
         composerMentionDragHandlers.onDrop(event);
       }}
-      className="mx-auto w-full min-w-0 max-w-(--chat-content-max-width)"
+      className="mx-auto w-full min-w-0 max-w-(--chat-content-max-width) @container/composer"
       data-chat-composer-form="true"
       {...threadContextDropTargetProps()}
     >
@@ -5525,7 +5526,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     "hidden sm:flex",
                 )}
               >
-                {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
+                <div className="me-2 flex shrink-0 items-center gap-1.5">
+                  {composerAttachButton}
+                  <ComposerQuotaRing
+                    environmentId={environmentId}
+                    providerInstanceId={selectedInstanceId}
+                    activeModel={selectedModel}
+                    cwd={gitCwd}
+                  />
+                </div>
                 {keys.length > 0 ? (
                   <Button
                     type="button"
@@ -5546,6 +5555,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   }
                   className="relative flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-2"
                 >
+                  <ComposerContextStatsPill
+                    threadRef={routeKind === "server" ? routeThreadRef : null}
+                  />
                   <div
                     ref={attachExpandedComposerControls}
                     data-chat-composer-controls="footer"

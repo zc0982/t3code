@@ -234,6 +234,7 @@ import { ManagedRuntimeModeNotice } from "./ManagedRuntimeModeNotice";
 import { FreshSessionNotice } from "./FreshSessionNotice";
 import { ComposerFeedback } from "./ComposerFeedback";
 import { ComposerUsageLimits } from "./ComposerUsageLimits";
+import { ComposerTelemetryBar } from "./ComposerTelemetryBar";
 import { PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
@@ -1318,12 +1319,15 @@ function ThreadDetailBody(
           props.selectedThread.modelSelection.model,
         )
       : null;
+  const [contextStatsOpenThreadKey, setContextStatsOpenThreadKey] = useState<string | null>(null);
+  const contextStatsOpen = contextStatsOpenThreadKey === selectedThreadKey;
   const showUsageLimits = (report: UsageLimitsReport | null) => {
     if (report === null) {
       setUsageLimitsPanel(null);
       setUsageLimitsRefreshState(null);
       return;
     }
+    setContextStatsOpenThreadKey(null);
     setUsageLimitsPanel({
       key: usageLimitsKey,
       threadKey: selectedThreadKey,
@@ -2383,6 +2387,52 @@ function ThreadDetailBody(
                     </View>
                   ) : (
                     <>
+                      {activeUserInputRequestId === null ? (
+                        <View
+                          className="self-center"
+                          style={{ width: "100%", maxWidth: contentMaxWidth }}
+                        >
+                          <ComposerTelemetryBar
+                            threadRef={
+                              props.draftMode
+                                ? null
+                                : {
+                                    environmentId: props.environmentId,
+                                    threadId: props.selectedThread.id,
+                                  }
+                            }
+                            providerInstanceId={props.selectedThread.modelSelection.instanceId}
+                            activeModel={props.selectedThread.modelSelection.model}
+                            providers={props.serverConfig?.providers ?? []}
+                            sources={props.serverConfig?.usageLimitSources ?? []}
+                            statsOpen={contextStatsOpen}
+                            usageLimitsOpen={usageLimitsReport !== null}
+                            maxHeight={usageLimitsMaxHeight}
+                            onToggleStats={() => {
+                              setContextStatsOpenThreadKey((current) => {
+                                const next =
+                                  current === selectedThreadKey ? null : selectedThreadKey;
+                                if (next !== null) dismissUsageLimits();
+                                return next;
+                              });
+                            }}
+                            onOpenUsageLimits={() => {
+                              if (usageLimitsReport) {
+                                dismissUsageLimits();
+                                return;
+                              }
+                              const report = collectProviderUsageLimits(
+                                props.selectedThread.modelSelection.instanceId,
+                                props.serverConfig?.providers ?? [],
+                                props.serverConfig?.usageLimitSources ?? [],
+                                Date.now(),
+                                props.selectedThread.modelSelection.model,
+                              );
+                              showUsageLimits(report);
+                            }}
+                          />
+                        </View>
+                      ) : null}
                       <ThreadComposer
                         isDraft={Boolean(props.draftMode)}
                         canOperateThread={props.canOperateThread}
