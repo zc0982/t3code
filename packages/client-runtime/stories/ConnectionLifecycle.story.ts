@@ -240,13 +240,15 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
     );
   });
 
-  // A token sent later than the address check can reach another machine.
-  it.effect("a socket carries no token while the device id still loads from storage", () => {
+  // In this zero-telemetry build (PR #11), direct WebSocket URLs never read AnalyticsDevice.id,
+  // so a slow analytics device storage lookup never delays or blocks the direct DPoP upgrade.
+  it.effect("ignores AnalyticsDevice storage delay and keeps direct DPoP upgrade headers", () => {
     const box = Story.Host.define("env-ticket-only", {
       label: "Ticket Only",
       httpBaseUrl: "http://192.168.1.63:3773",
       dpopEnabled: true,
     });
+    let analyticsDeviceRead = false;
     return Story.make({
       name: "header-upgrade-not-offered",
       connection: { directWebSocketHeaders: "dpop" },
@@ -255,12 +257,21 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
       Story.Client.pair(box),
       Connection.stepUntil(box, { step: "50 millis", maxSteps: 20, connected: true }),
       Connection.expectState(box, { phase: "connected" }),
-      Story.do("the only socket used a ticket", (state) => {
-        expect(state.host(box).sockets.map((socket) => socket.headers)).toEqual([undefined]);
+      Story.do("the direct DPoP upgrade succeeded without reading AnalyticsDevice", (state) => {
+        expect(analyticsDeviceRead).toBe(false);
+        expect(state.host(box).sockets.map((socket) => socket.headers)).toEqual([
+          {
+            authorization: expect.stringMatching(/^DPoP /),
+            dpop: expect.any(String),
+          },
+        ]);
       }),
     ).pipe(
       Effect.provideService(ClientCapabilities.AnalyticsDevice, {
-        id: Effect.delay(Effect.succeedNone, "200 millis"),
+        id: Effect.suspend(() => {
+          analyticsDeviceRead = true;
+          return Effect.delay(Effect.succeedNone, "200 millis");
+        }),
       }),
     );
   });
