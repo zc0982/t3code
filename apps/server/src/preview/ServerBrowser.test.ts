@@ -3695,6 +3695,21 @@ it.live("a desktop tab's first snapshot lists what its page logged and requested
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const profile = yield* fs.makeTempDirectoryScoped();
+      const portReady = yield* Deferred.make<string>();
+      const tryCompletePort = fs.readFileString(`${profile}/DevToolsActivePort`).pipe(
+        Effect.map((content) => content.split("\n")[0]?.trim() ?? ""),
+        Effect.flatMap((value) =>
+          value.length > 0 ? Deferred.succeed(portReady, value).pipe(Effect.asVoid) : Effect.void,
+        ),
+        Effect.ignore,
+      );
+      // Playwright resolves on stderr "DevTools listening on ..." before Chromium's background
+      // thread finishes writing DevToolsActivePort to disk; watch the profile before launch.
+      yield* fs.watch(profile).pipe(
+        Stream.runForEach(() => tryCompletePort),
+        Effect.ignore,
+        Effect.forkScoped,
+      );
       const desktop = yield* Effect.acquireRelease(
         Effect.promise(() =>
           chromium.launchPersistentContext(profile, {
@@ -3715,7 +3730,8 @@ it.live("a desktop tab's first snapshot lists what its page logged and requested
             : route.fulfill({ status: 404 }),
         ),
       );
-      const [port] = (yield* fs.readFileString(`${profile}/DevToolsActivePort`)).split("\n");
+      yield* tryCompletePort;
+      const port = yield* Deferred.await(portReady);
       // The desktop loads the page itself, before the server connects to it.
       realDesktopPage = async () => {
         await desktop.pages()[0]!.goto(url, { waitUntil: "networkidle" });
