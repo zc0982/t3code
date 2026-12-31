@@ -17,7 +17,7 @@ const ACP_REGISTRY_ICON_CACHE = "t3-acp-registry-icons-v1";
 const MAX_ICON_BYTES = 512 * 1_024;
 const inFlightIcons = new Map<string, Promise<Blob>>();
 
-export { officialAcpRegistryIconUrlForAgentId, resolveOfficialAcpRegistryIconUrl };
+export { officialAcpRegistryIconUrlForAgentId };
 
 async function checkedIconBlob(response: Response): Promise<Blob> {
   if (!response.ok || response.redirected) throw new Error("ACP registry icon request failed.");
