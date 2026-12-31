@@ -101,6 +101,7 @@ export function usageLimitsBannerItem(
       : {}),
     dismissLabel: resolve(msg("Dismiss usage limits")),
     onDismiss,
+    closesOnEscape: true,
     children: (
       <UsageLimitsBannerBody
         report={report}
