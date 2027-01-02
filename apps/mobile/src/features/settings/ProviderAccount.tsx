@@ -36,7 +36,7 @@ import type { AcpRegistryUrlAuthAction } from "@t3tools/contracts/acpRegistry";
 import type { ProviderAuthResponse } from "@t3tools/contracts/providerSetup";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { useAtomValue } from "@effect/atom-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
@@ -118,15 +118,7 @@ export function ProviderAccount({
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  const [consentedDraftId, setConsentedDraftId] = useState<string | null>(null);
-  const [copiedUrl, setCopiedUrl] = useState(false);
-  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the copied-link feedback timer on unmount
-  useEffect(() => {
-    return () => {
-      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-    };
-  }, []);
+  const [copiedLink, setCopiedLink] = useState<string | null>(null);
   // The account chosen here, so the status can name it while OpenAI waits for it.
   const [requestedMethod, setRequestedMethod] = useState<string | null>(null);
   // The environment can't tell whether such an agent is signed in, so only this says it worked.
@@ -144,8 +136,8 @@ export function ProviderAccount({
     interaction?.type === "browser" || interaction?.type === "deviceCode"
       ? interaction.url
       : state?.authorizationUrl;
-  const requiresConsent = interaction?.type === "browser" && interaction.requiresConsent;
-  const awaitingConsent = requiresConsent && consentedDraftId !== draftId;
+  const linkId = `${state?.flowId ?? ""}:${url ?? ""}`;
+  const copied = copiedLink === linkId;
   const disabled = pending || auth.error !== null || isDiscovering;
   async function run(command: () => Promise<AtomCommandResult<unknown, unknown>>) {
     if (pendingRef.current) return false;
@@ -174,6 +166,19 @@ export function ProviderAccount({
         input: { instanceId, flowId: state.flowId!, interactionId: interaction.id, response },
       }),
     );
+  }
+  async function withSignInUrl(use: (link: string) => Promise<boolean>, failure: string) {
+    if (!url) return false;
+    setError(null);
+    if (
+      interaction?.type === "browser" &&
+      interaction.requiresConsent &&
+      !(await send({ type: "browser", action: "accept" }))
+    )
+      return false;
+    const used = await use(url).catch(() => false);
+    if (!used) setError(failure);
+    return used;
   }
   const callbackIsCode = interaction?.type === "browser" && interaction.callbackKind === "code";
   const changeValue = (name: string) => (value: string) =>
@@ -540,49 +545,29 @@ export function ProviderAccount({
         />
       ) : null}
       {url ? (
-        <>
-          <SettingsActionRow
-            icon="globe"
-            label={gt`Open sign-in page`}
-            disabled={disabled}
-            onPress={() => {
-              void (async () => {
-                if (requiresConsent) {
-                  if (!(await send({ type: "browser", action: "accept" }))) return;
-                  setConsentedDraftId(draftId);
-                }
-                if (!(await tryOpenExternalUrl(url, "provider-auth")))
-                  setError(gt`Could not open the sign-in page.`);
-              })().catch(() => setError(gt`Could not open the sign-in page.`));
-            }}
-          />
-          <SettingsActionRow
-            icon={copiedUrl ? "checkmark" : "doc.on.doc"}
-            label={copiedUrl ? gt`Copied sign-in link` : gt`Copy sign-in link`}
-            disabled={disabled}
-            onPress={() => {
-              void (async () => {
-                if (requiresConsent && awaitingConsent) {
-                  if (!(await send({ type: "browser", action: "accept" }))) return;
-                  setConsentedDraftId(draftId);
-                }
-                const copied = await tryCopyTextWithHaptic(url, {
-                  target: "Provider sign-in link",
-                });
-                if (!copied) {
-                  setError(gt`Could not copy the sign-in link.`);
-                  return;
-                }
-                setCopiedUrl(true);
-                if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-                copiedTimerRef.current = setTimeout(() => {
-                  copiedTimerRef.current = null;
-                  setCopiedUrl(false);
-                }, 2000);
-              })().catch(() => setError(gt`Could not copy the sign-in link.`));
-            }}
-          />
-        </>
+        <SettingsActionRow
+          icon="globe"
+          label={gt`Open sign-in page`}
+          disabled={disabled}
+          onPress={() => {
+            void withSignInUrl(
+              (link) => tryOpenExternalUrl(link, "provider-auth"),
+              gt`Could not open the sign-in page.`,
+            );
+          }}
+        />
+      ) : null}
+      {url ? (
+        <SettingsActionRow
+          icon={copied ? "checkmark" : "doc.on.doc"}
+          label={copied ? gt`Copied` : gt`Copy link`}
+          disabled={disabled}
+          onPress={() => {
+            void withSignInUrl(tryCopyTextWithHaptic, gt`Could not copy`).then((done) => {
+              if (done) setCopiedLink(linkId);
+            });
+          }}
+        />
       ) : null}
       {interaction?.type === "deviceCode" ? (
         <Text selectable className="px-4 py-3 text-foreground">

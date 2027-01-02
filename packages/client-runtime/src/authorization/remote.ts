@@ -9,6 +9,7 @@ import {
 } from "@t3tools/contracts/auth";
 import type { ClientConnectionMethod } from "@t3tools/contracts/baseSchemas";
 import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
+import { withSearchParams } from "@t3tools/shared/url";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -54,24 +55,21 @@ const CLIENT_ANALYTICS_PARAMS = [
   "clientOwner",
   "clientDevice",
 ] as const;
+type ClientAnalyticsParams = { [Name in (typeof CLIENT_ANALYTICS_PARAMS)[number]]?: string };
+
+const STRIPPED_CLIENT_ANALYTICS_PARAMS: ClientAnalyticsParams = Object.fromEntries(
+  CLIENT_ANALYTICS_PARAMS.map((name) => [name, undefined]),
+);
 
 /** Strips analytics query params in this build (PR #11 zero-telemetry policy). */
-export const appendClientAnalyticsParams = (
-  url: URL,
+export const clientAnalyticsParams = (
   _clientMetadata: AuthClientPresentationMetadata | undefined,
   _connectionMethod?: ClientConnectionMethod,
-): Effect.Effect<void> =>
-  Effect.sync(() => {
-    for (const name of CLIENT_ANALYTICS_PARAMS) url.searchParams.delete(name);
-  });
+): Effect.Effect<ClientAnalyticsParams> => Effect.succeed(STRIPPED_CLIENT_ANALYTICS_PARAMS);
 
 /** Strips analytics query params from socket URLs in this build (PR #11 zero-telemetry policy). */
 export const currentClientAnalyticsParams = (socketUrl: string): Effect.Effect<string> =>
-  Effect.sync(() => {
-    const url = new URL(socketUrl);
-    for (const name of CLIENT_ANALYTICS_PARAMS) url.searchParams.delete(name);
-    return url.toString();
-  });
+  Effect.sync(() => withSearchParams(socketUrl, STRIPPED_CLIENT_ANALYTICS_PARAMS));
 
 export const exchangeRemoteDpopAccessToken = Effect.fn(
   "clientRuntime.authorization.exchangeRemoteDpopAccessToken",
@@ -238,13 +236,12 @@ export const issueRemoteDpopWebSocketTicket = Effect.fn(
   );
 });
 
-export function rpcSocketUrl(wsBaseUrl: string): URL {
-  const url = new URL(wsBaseUrl);
-  if (url.pathname === "" || url.pathname === "/") {
-    url.pathname = "/ws";
-  }
-  return url;
-}
+/** The socket address on a host, at `/ws` unless the base address has a path, with `params`. */
+export const rpcSocketUrl = (
+  wsBaseUrl: string,
+  params: Readonly<Record<string, string | undefined>>,
+): string =>
+  withSearchParams(wsBaseUrl, params).replace(/^(\w+:\/\/[^/?#]+)\/?(?=[?#]|$)/, "$1/ws");
 
 export const resolveDirectBearerWebSocketConnection = Effect.fn(
   "clientRuntime.authorization.resolveDirectBearerWebSocketConnection",
@@ -254,26 +251,30 @@ export const resolveDirectBearerWebSocketConnection = Effect.fn(
   readonly clientMetadata?: AuthClientPresentationMetadata;
   readonly connectionMethod?: ClientConnectionMethod;
 }) {
-  const url = rpcSocketUrl(input.wsBaseUrl);
-  yield* appendClientAnalyticsParams(url, input.clientMetadata, input.connectionMethod);
+  const params = yield* clientAnalyticsParams(input.clientMetadata, input.connectionMethod);
   return {
-    socketUrl: url.toString(),
+    socketUrl: rpcSocketUrl(input.wsBaseUrl, params),
     socketHeaders: { authorization: `Bearer ${input.bearerToken}` },
   };
 });
 
 /** The HTTP request a server sees for an upgrade, which is what a DPoP proof signs. */
-const upgradeRequestUrl = (url: URL) =>
-  `${url.protocol === "wss:" ? "https:" : "http:"}//${url.host}${url.pathname}`;
+const upgradeRequestUrl = (socketUrl: string) =>
+  socketUrl.replace(
+    /^(\w+):\/\/(?:[^/?#]*@)?([^?#]*).*$/,
+    (_url, scheme: string, hostAndPath: string) =>
+      `${scheme === "wss" ? "https" : "http"}://${hostAndPath}`,
+  );
 
 /** Where a direct socket opens, without any credential. */
 export const directWebSocketUrl = Effect.fnUntraced(function* (input: {
   readonly wsBaseUrl: string;
   readonly clientMetadata?: AuthClientPresentationMetadata;
 }) {
-  const url = rpcSocketUrl(input.wsBaseUrl);
-  yield* appendClientAnalyticsParams(url, input.clientMetadata, "direct");
-  return url;
+  return rpcSocketUrl(
+    input.wsBaseUrl,
+    yield* clientAnalyticsParams(input.clientMetadata, "direct"),
+  );
 });
 
 /**
@@ -283,7 +284,7 @@ export const directWebSocketUrl = Effect.fnUntraced(function* (input: {
 export const resolveDirectDpopWebSocketConnection = Effect.fn(
   "clientRuntime.authorization.resolveDirectDpopWebSocketConnection",
 )(function* <E>(input: {
-  readonly url: URL;
+  readonly url: string;
   readonly accessToken: string;
   readonly createProof: (input: {
     readonly method: "GET";
@@ -297,7 +298,7 @@ export const resolveDirectDpopWebSocketConnection = Effect.fn(
     accessToken: input.accessToken,
   });
   return {
-    socketUrl: input.url.toString(),
+    socketUrl: input.url,
     socketHeaders: { authorization: `DPoP ${input.accessToken}`, dpop: upgradeProof },
   };
 });
@@ -319,10 +320,10 @@ export const resolveRemoteWebSocketConnectionUrl = Effect.fn(
     ...(input.timeoutMs ? { timeoutMs: input.timeoutMs } : {}),
   });
 
-  const url = rpcSocketUrl(input.wsBaseUrl);
-  url.searchParams.set("wsTicket", Redacted.value(issued.ticket));
-  yield* appendClientAnalyticsParams(url, input.clientMetadata, input.connectionMethod);
-  return url.toString();
+  return rpcSocketUrl(input.wsBaseUrl, {
+    wsTicket: Redacted.value(issued.ticket),
+    ...(yield* clientAnalyticsParams(input.clientMetadata, input.connectionMethod)),
+  });
 });
 
 /**
@@ -364,14 +365,14 @@ export const resolveRemoteDpopWebSocketConnectionUrl = Effect.fn(
     ),
     ...(input.timeoutMs ? { timeoutMs: input.timeoutMs } : {}),
   });
-  const url = rpcSocketUrl(input.wsBaseUrl);
   const upgradeProof = yield* input.createProof({
     method: "GET",
-    url: upgradeRequestUrl(url),
+    url: upgradeRequestUrl(rpcSocketUrl(input.wsBaseUrl, {})),
     accessToken: Redacted.value(issued.ticket),
   });
-  url.searchParams.set("wsTicket", Redacted.value(issued.ticket));
-  url.searchParams.set("dpop", upgradeProof);
-  yield* appendClientAnalyticsParams(url, input.clientMetadata, input.connectionMethod);
-  return url.toString();
+  return rpcSocketUrl(input.wsBaseUrl, {
+    wsTicket: Redacted.value(issued.ticket),
+    dpop: upgradeProof,
+    ...(yield* clientAnalyticsParams(input.clientMetadata, input.connectionMethod)),
+  });
 });

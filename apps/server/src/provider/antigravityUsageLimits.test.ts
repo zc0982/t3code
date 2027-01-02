@@ -524,6 +524,7 @@ describe("Antigravity usage limits", () => {
                       remaining_fraction: 0.9,
                       reset_time: "2026-12-02T20:37:12Z",
                     },
+                    { id: "3p-daily", name: "Daily", window: "daily", remaining_fraction: 1 },
                   ],
                 },
                 USAGE_OUTPUT.command.data.groups[0],
@@ -539,6 +540,7 @@ describe("Antigravity usage limits", () => {
           ["gemini-weekly", "Gemini · Weekly"],
           ["3p-5h", "Claude & GPT (shared) · 5-hour"],
           ["3p-weekly", "Claude & GPT (shared) · Weekly"],
+          ["3p-daily", "Claude & GPT (shared) · Daily"],
         ]);
       }).pipe(Effect.scoped),
     );
@@ -601,6 +603,11 @@ describe("Antigravity usage limits", () => {
         name: "an unexpected payload",
         script: `echo '{"status":"SUCCESS","command":{"name":"usage","data":{}}}'`,
         expected: { reason: "probeFailed" },
+      },
+      {
+        name: "full per-model buckets without a window or reset",
+        script: `echo '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-a","remaining_fraction":1},{"id":"gemini-b","remaining_fraction":1}]}]}}}'`,
+        expected: { reason: "unsupported" },
       },
     ])("reports $name as unavailable", ({ script, version, expected, externalUsage }) =>
       Effect.gen(function* () {

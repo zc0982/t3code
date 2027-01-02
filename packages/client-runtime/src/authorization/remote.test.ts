@@ -7,8 +7,8 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { EnvironmentAuthInvalidError } from "@t3tools/contracts/environmentHttp";
 import {
-  appendClientAnalyticsParams,
   bootstrapRemoteBearerSession,
+  clientAnalyticsParams,
   currentClientAnalyticsParams,
   directWebSocketUrl,
   exchangeRemoteDpopAccessToken,
@@ -381,11 +381,9 @@ describe("remote environment authorization", () => {
           expect(ticketUrl.searchParams.get(param)).toBeNull();
         }
 
-        const appended = new URL(dirtyBaseUrl);
-        yield* appendClientAnalyticsParams(appended, metadata, "relay");
-        expect(appended.searchParams.get("keep")).toBe("1");
+        const params = yield* clientAnalyticsParams(metadata, "relay");
         for (const param of strippedParams) {
-          expect(appended.searchParams.get(param)).toBeNull();
+          expect(params[param]).toBeUndefined();
         }
 
         const cleaned = new URL(yield* currentClientAnalyticsParams(dirtyBaseUrl));
