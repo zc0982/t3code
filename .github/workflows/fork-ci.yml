@@ -163,6 +163,13 @@ jobs:
         if: needs.changes.outputs.test_packages == '' || contains(format(' {0} ', needs.changes.outputs.test_packages), ' @t3tools/desktop ')
         run: vp run --filter @t3tools/desktop ensure:electron
 
+      - name: Allow unprivileged user namespaces for Linux sandbox tests
+        if: needs.changes.outputs.test_packages == '' || contains(format(' {0} ', needs.changes.outputs.test_packages), ' @t3tools/provider-cursor ')
+        run: |
+          if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+
       - name: Test affected packages
         env:
           TEST_PACKAGES: ${{ needs.changes.outputs.test_packages }}

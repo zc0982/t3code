@@ -55,7 +55,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
-import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
+import { saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { THREAD_DETAILS_PANEL_CHEVRON_CLASS } from "./threadDetailsPanelStyles";
@@ -101,7 +101,7 @@ function limitValueColor(tone: UsageTone) {
 }
 
 function openUsageLimits() {
-  saveUsagePagePreferences({ ...readUsagePagePreferences(), metric: "limits" });
+  saveUsagePagePreferences({ metric: "limits" });
 }
 
 type DetailsWindow = ServerProviderUsageWindow | LimitPoolWindow;

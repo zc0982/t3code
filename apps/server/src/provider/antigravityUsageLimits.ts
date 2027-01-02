@@ -91,14 +91,12 @@ function bucketFamily(bucketId: string, groupName: string | undefined): string {
   return group || bucketId;
 }
 
-/** Windows from `agy usage --json`, or undefined when the output is not a successful usage answer. */
-export function antigravityUsageWindows(
-  stdout: string,
-): ReadonlyArray<ServerProviderUsageWindow> | undefined {
-  const output = Option.getOrUndefined(decodeUsageOutput(stdout.trim()));
-  if (output?.status !== "SUCCESS") return undefined;
+function parseAntigravityUsageWindows(
+  groups: (typeof UsageOutput.Type)["command"]["data"]["groups"],
+): { readonly windows: ReadonlyArray<ServerProviderUsageWindow>; readonly skipped: boolean } {
   const windows = new Map<string, ServerProviderUsageWindow>();
-  for (const group of output.command.data.groups) {
+  let skipped = false;
+  for (const group of groups) {
     for (const bucket of group.buckets ?? []) {
       const remaining = bucket.remaining_fraction;
       if (remaining === undefined || !Number.isFinite(remaining)) continue;
@@ -107,6 +105,12 @@ export function antigravityUsageWindows(
         DateTime.make(bucket.reset_time ?? ""),
         (time) => DateTime.toEpochMillis(time) > EARLIEST_RESET,
       );
+      // Accounts without pooled quota, such as Pay-as-you-go, get a full per-model bucket with
+      // no window or reset for every model. Those rows measure nothing.
+      if (!bucket.window && Option.isNone(reset) && remaining >= 1) {
+        skipped = true;
+        continue;
+      }
       windows.set(bucket.id, {
         id: bucket.id,
         kind: window?.kind ?? "other",
@@ -117,7 +121,16 @@ export function antigravityUsageWindows(
       });
     }
   }
-  return [...windows.values()];
+  return { windows: [...windows.values()], skipped };
+}
+
+/** Windows from `agy usage --json`, or undefined when the output is not a successful usage answer. */
+export function antigravityUsageWindows(
+  stdout: string,
+): ReadonlyArray<ServerProviderUsageWindow> | undefined {
+  const output = Option.getOrUndefined(decodeUsageOutput(stdout.trim()));
+  if (output?.status !== "SUCCESS") return undefined;
+  return parseAntigravityUsageWindows(output.command.data.groups).windows;
 }
 
 /** Maps `agy usage --json` output; groups such as Gemini and Claude/GPT are metered apart. */
@@ -165,14 +178,16 @@ function antigravityUsageOutputToLimits(
       },
     };
   }
-  const windows = antigravityUsageWindows(stdout) ?? [];
+  const { windows, skipped } = parseAntigravityUsageWindows(groups);
   return windows.length > 0
     ? { checkedAt, windows: sortUsageWindows(ProviderDriverKind.make("antigravity"), windows) }
-    : makeUnavailableUsageLimits({
-        checkedAt,
-        reason: "probeFailed",
-        message: "Antigravity did not return usable quota information.",
-      });
+    : skipped
+      ? makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" })
+      : makeUnavailableUsageLimits({
+          checkedAt,
+          reason: "probeFailed",
+          message: "Antigravity did not return usable quota information.",
+        });
 }
 
 export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(function* (input: {
@@ -304,7 +319,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     }
     if (Number(exitCode) === 0) {
       const limits = antigravityUsageOutputToLimits(stdout.text, stderr.text, checkedAt);
-      if (!limits.windows.length) return limits;
+      if (limits.unavailable?.reason === "probeFailed") return limits;
 
       // The JSON omits identity; prefer this invocation's auth log over a token file without an email.
       const log = yield* collectUint8StreamText({

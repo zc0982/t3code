@@ -17,7 +17,7 @@ CLAUDE_CONFIG_DIR=~/.claude_personal claude auth login
 
 Add a second Claude instance with **Add provider** in **Settings → Providers**, pointing **Config folder** to `~/.claude_personal` (leave empty for the default directory). Always use `CLAUDE_CONFIG_DIR` or **Shadow home path** rather than `HOME` so system keychain paths stay intact.
 
-- Existing threads can switch mid-conversation between Claude instances whose session history (`projects`) resolves to the same directory (including default `~/.claude`, shadow homes, and profiles with symlinked `projects`).
+- Existing threads can switch between Claude instances. The Claude session resumes when both instances use the same config directory or link to the same `projects` folder (including shadow homes). Otherwise a new session starts with the thread's history handed over.
 - Put API keys and endpoint overrides in **Environment variables** (not **Launch arguments**).
 - Paths in `--settings` and `--append-system-prompt-file` expand `~` to the server's home directory; other relative paths resolve from the thread's workspace.
 

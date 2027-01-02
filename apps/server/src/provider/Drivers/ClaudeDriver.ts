@@ -242,7 +242,6 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     const usesConfiguredConfigDir =
       homeLayout.effectiveHomePath !== undefined || Boolean(processEnv.CLAUDE_CONFIG_DIR?.trim());
     const platform = hostPlatform;
-    const savedLoginKey = platform === "darwin" ? configDir : continuationGroupKey;
     const accountConfigPath = yield* ClaudeResetCredits.claudeAccountConfigPath(
       usesConfiguredConfigDir ? configDir : undefined,
     );
@@ -268,6 +267,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
           ? `default:${canonicalConfigDir}`
           : `dir:${canonicalConfigDir}`
         : `file:${canonicalConfigDir}`;
+    const savedLoginKey = platform === "darwin" ? configDir : accountKey;
     const settingsEnv = enabled
       ? yield* readClaudeSettingsEnv(effectiveConfig, undefined, processEnv)
       : {};
